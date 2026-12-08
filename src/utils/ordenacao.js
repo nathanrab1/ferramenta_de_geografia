@@ -10,7 +10,8 @@ export function definirOrdemValores(ordem) {
     ORDEM_VALORES = ordem || {};
 }
 
-// Ordenação padrão de toda coluna: nome do país, crescente
+// Ordenação padrão da tabela: nome do país, crescente. por: 'País' ou
+// o nome de uma das colunas.
 export const ORDENACAO_PADRAO = { por: 'País', direcao: 'asc' };
 
 // Compara dois valores de uma coluna em ordem crescente: números pelo
@@ -32,13 +33,12 @@ export function compararValores(coluna, a, b) {
     return String(a).localeCompare(String(b), 'pt-BR', { numeric: true });
 }
 
-// Devolve uma cópia dos países ordenada. Empates (mesmo valor na coluna)
-// ficam por nome do país, crescente.
-export function ordenarPaises(paises, coluna, { por, direcao }) {
-    const chave = por === 'País' ? 'País' : coluna;
+// Devolve uma cópia dos países ordenada pela coluna por ('País' ou outra).
+// Empates (mesmo valor na coluna) ficam por nome do país, crescente.
+export function ordenarPaises(paises, { por, direcao }) {
     const sinal = direcao === 'desc' ? -1 : 1;
     return [...paises].sort((a, b) =>
-        sinal * compararValores(chave, a[chave], b[chave]) ||
+        sinal * compararValores(por, a[por], b[por]) ||
         compararValores('País', a['País'], b['País'])
     );
 }

@@ -25,7 +25,7 @@
         <tela-inicial v-if="!continente"></tela-inicial>
         <template v-else-if="!loading">
             <div class="area-trabalho">
-                <dados-panel :paises="paisesOrdenados" v-model:coluna="colunaSelecionada" v-model:ordenacao="ordenacaoAtual" :pais-atual="paisEmExecucao" :pais-selecionado="paisSelecionado" :termos="termos" :rotulos-colunas="rotulosColunas" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="adicionarColuna" @remover-coluna="removerColuna" @selecionar-pais="selecionarPais" :style="{ width: panelWidths[0] + 'px' }" @largura="ajustarPainelDados">
+                <dados-panel :paises="paisesOrdenados" :colunas-visiveis="colunasExibidas" @update:colunas-visiveis="colunasTabela = $event" v-model:ordenacao="ordenacao" :pais-atual="paisEmExecucao" :pais-selecionado="paisSelecionado" :termos="termos" :rotulos-colunas="rotulosColunas" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="adicionarColuna" @remover-coluna="removerColuna" @selecionar-pais="selecionarPais" :style="{ width: panelWidths[0] + 'px' }" @largura="ajustarPainelDados">
                     <!-- Sala de aula: respostas do formulário -->
                     <template v-if="sala" #acoes>
                         <span class="sala-acoes">
@@ -38,7 +38,7 @@
                 <div class="resizer" @pointerdown="startResize(0, $event)"></div>
                 <blockly-panel ref="blockly" :paises="paisesOrdenados" :continente="continente" :rotulos-colunas="rotulosColunas" :style="{ width: panelWidths[1] + 'px' }" @baixar-projeto="baixarProjeto" @abrir-projeto="abrirProjeto" @trocar-continente="trocarContinente"></blockly-panel>
                 <div class="resizer" @pointerdown="startResize(1, $event)"></div>
-                <mapa-panel ref="mapa" :paises="paises" :paises-iso-mapping="paisesISOMapping" :continente="continente" :coluna="colunaSelecionada" v-model:pais-selecionado="paisSelecionado" :obter-programa="programa" @pais-atual="paisEmExecucao = $event"></mapa-panel>
+                <mapa-panel ref="mapa" :paises="paises" :paises-iso-mapping="paisesISOMapping" :continente="continente" :colunas="colunasExibidas" v-model:pais-selecionado="paisSelecionado" :obter-programa="programa" @pais-atual="paisEmExecucao = $event"></mapa-panel>
             </div>
             <sala-config v-if="configurandoSala" modal :sala="sala" :total="totalRespostas" :regioes="paises" @carregar="carregarPlanilha" @csv="carregarCsv" @update:pergunta="escolherPerguntaSala" @fechar="configurandoSala = false"></sala-config>
         </template>
@@ -55,6 +55,8 @@
         import { ORDENACAO_PADRAO, ordenarPaises, definirOrdemValores } from './src/utils/ordenacao.js';
         import { OPERACOES, calcular, aplicarColunas, descreverFormula, colunaValida } from './src/utils/formula.js';
         import { CONTINENTES, LISTA_CONTINENTES, arquivosDoContinente, continenteDaURL, urlDoContinente, termosDo, comArtigo, doNome } from './src/continentes.js';
+        import { PADROES, padraoSvg, amostraDoPadrao } from './src/utils/padroes.js';
+        import { tocarNota } from './src/utils/som.js';
         import { baixarCsvDaPlanilha, lerCsv, limparRespostas, perguntasDaTabela, detectarPerguntaPosicao, montarRegioes, isoDasRegioes, REGIOES_SALA, COLUNA_REGIAO, COLUNA_QUANTIDADE } from './src/sala.js';
 
         const { createApp } = Vue;
@@ -123,6 +125,13 @@
                 urlDo: urlDoContinente
             }
         };
+
+        // Colunas dos dados que a tabela mostra: todas, exceto o nome do
+        // país e as coordenadas do mapa (uso interno)
+        function colunasDosDados(paises) {
+            if (!paises.length) return [];
+            return Object.keys(paises[0]).filter(c => c !== 'País' && !c.startsWith('Coordenada'));
+        }
 
         // Valor de uma célula da tabela, no formato brasileiro: vírgula
         // decimal e ponto de milhar. Casas decimais por coluna: IDH com 3;
@@ -196,8 +205,7 @@
             computed: {
                 linhas() {
                     const { coluna, direcao } = this.ordem;
-                    return ordenarPaises(this.paises, coluna,
-                        { por: coluna === 'País' ? 'País' : 'valor', direcao });
+                    return ordenarPaises(this.paises, { por: coluna, direcao });
                 },
                 // Colunas numéricas são alinhadas à direita
                 numericas() {
@@ -395,11 +403,13 @@
         const DadosPanel = {
             name: 'DadosPanel',
             // paises: já na ordem escolhida (o App ordena).
-            // coluna: a coluna exibida na tabela. Fica no App (v-model)
-            // porque também define a ordem em que o laço percorre os países.
-            // ordenacao: {por: 'País' | 'valor', direcao: 'asc' | 'desc'},
-            // escolhida clicando nos cabeçalhos; também no App (v-model),
-            // que lembra uma ordenação por coluna.
+            // colunasVisiveis: as duas colunas mostradas ao lado do nome do
+            // país, escolhidas no menu do cabeçalho de cada uma
+            // (update:colunasVisiveis; o App guarda).
+            // ordenacao: {por: 'País' ou uma das colunas visíveis, direcao:
+            // 'asc' | 'desc'}, escolhida clicando nos cabeçalhos; fica no App
+            // (v-model) porque é também a ordem em que o laço percorre os
+            // países.
             // paisAtual: nome do país que o laço está visitando durante a
             // execução (null fora dela): a linha dele ganha destaque e a
             // tabela rola para mantê-la visível.
@@ -408,23 +418,23 @@
             // decide (alterna seleção e comanda o mapa)
             // termos: como chamar cada linha ("País" ou "Aluno"; veja
             // termosDo em src/continentes.js).
-            // rotulosColunas: coluna -> nome mostrado no seletor "Visualizar
-            // coluna", quando difere do nome da coluna (na sala, "Região").
+            // rotulosColunas: coluna -> nome mostrado nos menus dos
+            // cabeçalhos, quando difere do nome da coluna.
             // Slot "acoes": botões extras no cabeçalho (os da sala de aula)
             // colunasCalculadas: colunas criadas na tabela completa; criar
             // e remover sobem ao App (adicionar-coluna, remover-coluna)
-            props: ['paises', 'coluna', 'ordenacao', 'paisAtual', 'paisSelecionado', 'termos', 'rotulosColunas', 'colunasCalculadas'],
-            emits: ['largura', 'update:coluna', 'update:ordenacao', 'selecionar-pais', 'adicionar-coluna', 'remover-coluna'],
+            props: ['paises', 'colunasVisiveis', 'ordenacao', 'paisAtual', 'paisSelecionado', 'termos', 'rotulosColunas', 'colunasCalculadas'],
+            emits: ['largura', 'update:colunasVisiveis', 'update:ordenacao', 'selecionar-pais', 'adicionar-coluna', 'remover-coluna'],
             components: { TabelaCompleta },
             data() {
                 // Janela com a tabela inteira (botão "Tabela completa")
                 return { tabelaCompleta: false };
             },
             watch: {
-                // Ao trocar a coluna ou a ordenação (ou carregar os dados),
+                // Ao trocar as colunas ou a ordenação (ou carregar os dados),
                 // avisa o App a largura que a tabela precisa para o painel
                 // se ajustar
-                coluna: 'emitirLargura',
+                colunasVisiveis: 'emitirLargura',
                 ordenacao: 'emitirLargura',
                 paises: 'emitirLargura',
                 paisAtual: 'mostrarLinhaAtual'
@@ -436,27 +446,19 @@
                 // Todas as colunas dos dados, exceto o nome do país e as
                 // coordenadas do mapa (uso interno)
                 colunas() {
-                    if (!this.paises.length) return [];
-                    return Object.keys(this.paises[0])
-                        .filter(c => c !== 'País' && !c.startsWith('Coordenada'));
-                },
-                colunaCalculada() {
-                    return (this.colunasCalculadas || []).some(c => c.nome === this.coluna);
+                    return colunasDosDados(this.paises);
                 },
                 // Colunas numéricas são alinhadas à direita
-                colunaNumerica() {
-                    return this.paises.some(p => typeof p[this.coluna] === 'number');
+                numericas() {
+                    return new Set(this.colunas.filter(c => this.paises.some(p => typeof p[c] === 'number')));
+                },
+                calculadas() {
+                    return new Set((this.colunasCalculadas || []).map(c => c.nome));
                 }
             },
             template: `
                 <div class="panel dados-panel">
-                    <div class="painel-cabecalho coluna-seletor">
-                        <label for="coluna-select">Visualizar coluna:</label>
-                        <select id="coluna-select" :value="coluna" @change="$emit('update:coluna', $event.target.value)">
-                            <option v-for="coluna in colunas" :key="coluna" :value="coluna">
-                                {{ (rotulosColunas && rotulosColunas[coluna]) || coluna }}
-                            </option>
-                        </select>
+                    <div class="painel-cabecalho">
                         <button class="btn-contorno" @click="tabelaCompleta = true" title="Abre a tabela inteira, com todas as colunas">⛶ Tabela completa</button>
                         <slot name="acoes"></slot>
                     </div>
@@ -467,27 +469,56 @@
                                     <th class="ordenavel" :class="{ ativa: ordenacao.por === 'País' }" @click="ordenarPor('País')" :title="'Ordenar por nome: ' + termos.singular">
                                         {{ termos.titulo }} <span class="seta">{{ seta('País') }}</span>
                                     </th>
-                                    <th class="ordenavel" :class="{ numerico: colunaNumerica, ativa: ordenacao.por === 'valor' }" @click="ordenarPor('valor')" title="Ordenar por esta coluna">
-                                        {{ coluna }} <span class="seta">{{ seta('valor') }}</span>
+                                    <!-- Menu para escolher a coluna; clicar no resto
+                                         do cabeçalho ordena por ela -->
+                                    <th v-for="(c, i) in colunasVisiveis" :key="i" class="ordenavel" :class="{ numerico: numericas.has(c), ativa: ordenacao.por === c }" @click="ordenarPor(c)" title="Ordenar por esta coluna">
+                                        <!-- O select fica invisível sobre o nome: a
+                                             largura é a do nome escolhido, e não a
+                                             da opção mais longa -->
+                                        <span class="th-coluna" @click.stop title="Escolher a coluna">
+                                            {{ rotulo(c) }} ▾
+                                            <select :value="c" @change="trocarColuna(i, $event.target.value)" :aria-label="'Coluna ' + (i + 1)">
+                                                <option v-for="o in colunas" :key="o" :value="o">{{ rotulo(o) }}</option>
+                                            </select>
+                                        </span>
+                                        <span class="seta">{{ seta(c) }}</span>
                                     </th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-for="pais in paises" :key="pais['País']" :class="{ executando: pais['País'] === paisAtual, selecionada: pais['País'] === paisSelecionado }" @click="$emit('selecionar-pais', pais['País'])" :title="'Clique para ver ' + termos.este + ' no mapa'">
                                     <td><strong>{{ pais['País'] }}</strong></td>
-                                    <td :class="{ numerico: colunaNumerica }">{{ formatarValor(pais[coluna], coluna, colunaCalculada) }}</td>
+                                    <td v-for="c in colunasVisiveis" :key="c" :class="{ numerico: numericas.has(c) }">{{ formatarValor(pais[c], c, calculadas.has(c)) }}</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
                     <!-- Teleport: fora do painel, que corta o que transborda -->
                     <teleport to="body">
-                        <tabela-completa v-if="tabelaCompleta" :paises="paises" :colunas="colunas" :termos="termos" :rotulos-colunas="rotulosColunas" :ordem-inicial="{ coluna: ordenacao.por === 'País' ? 'País' : coluna, direcao: ordenacao.direcao }" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="$emit('adicionar-coluna', $event)" @remover-coluna="$emit('remover-coluna', $event)" @fechar="tabelaCompleta = false"></tabela-completa>
+                        <tabela-completa v-if="tabelaCompleta" :paises="paises" :colunas="colunas" :termos="termos" :rotulos-colunas="rotulosColunas" :ordem-inicial="{ coluna: ordenacao.por, direcao: ordenacao.direcao }" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="$emit('adicionar-coluna', $event)" @remover-coluna="$emit('remover-coluna', $event)" @fechar="tabelaCompleta = false"></tabela-completa>
                     </teleport>
                 </div>
             `,
             methods: {
                 formatarValor,
+                rotulo(coluna) {
+                    return (this.rotulosColunas && this.rotulosColunas[coluna]) || coluna;
+                },
+                // Menu do cabeçalho i: mostra a coluna escolhida ali. Se ela
+                // já está na outra posição, as duas trocam de lugar. Se a
+                // tabela estava ordenada pela coluna que saiu, passa a ser
+                // ordenada pela nova, na mesma direção.
+                trocarColuna(i, nova) {
+                    const antiga = this.colunasVisiveis[i];
+                    const colunas = [...this.colunasVisiveis];
+                    const j = colunas.indexOf(nova);
+                    if (j !== -1) colunas[j] = antiga;
+                    colunas[i] = nova;
+                    this.$emit('update:colunasVisiveis', colunas);
+                    if (this.ordenacao.por === antiga && !colunas.includes(antiga)) {
+                        this.$emit('update:ordenacao', { ...this.ordenacao, por: nova });
+                    }
+                },
                 // Clique no cabeçalho: se já ordena por ele, inverte a
                 // direção; senão passa a ordenar por ele, crescente
                 ordenarPor(por) {
@@ -645,8 +676,11 @@
         // Versão 3: um único workspace (workspace), com o "se" de condição
         // encaixável, no lugar de um por coluna (workspaces) com os "se"
         // antigos; os blocos das versões 1 e 2 não abrem mais.
+        // Versão 4: duas colunas na tabela (colunasTabela) e uma única
+        // ordenação (ordenacao), no lugar da coluna em exibição
+        // (colunaSelecionada) e de uma ordenação por coluna (ordenacoes).
         const PROJETO_FORMATO = 'clic-regionalizacao';
-        const PROJETO_VERSAO = 3;
+        const PROJETO_VERSAO = 4;
         // Projeto de outro continente guardado enquanto a página recarrega
         // com o continente certo (veja abrirProjeto)
         const CHAVE_PROJETO_PENDENTE = 'clic-regionalizacao-projeto-pendente';
@@ -659,7 +693,7 @@
             // obterPrograma: função que devolve o programa a rodar no botão
             // "Executar" ({codigo, legenda, colunas, paises}, ou null se não
             // há blocos). Quem decide qual coluna é o pai (veja rodar).
-            // coluna: coluna em exibição na tabela, mostrada no tooltip.
+            // colunas: colunas em exibição na tabela, mostradas no tooltip.
             // paisSelecionado (v-model): país clicado na tabela; ganha um
             // contorno e um tooltip fixo. O zoom até ele é comandado pelo
             // App (focarPais/resetZoom); clicar no mapa ou resetar o zoom
@@ -669,7 +703,7 @@
                 paisesIsoMapping: Object,
                 continente: Object,
                 obterPrograma: Function,
-                coluna: String,
+                colunas: Array,
                 paisSelecionado: String
             },
             // pais-atual: nome do país que o laço está visitando (null ao
@@ -785,8 +819,9 @@
                         </div>
                         <div class="mapa-legenda" v-if="legenda.length">
                             <div class="mapa-legenda-titulo">Legenda</div>
-                            <div class="mapa-legenda-item" v-for="item in legenda" :key="item.cor + item.rotulo" :title="item.detalhe || item.rotulo">
-                                <span class="mapa-legenda-cor" :style="{ backgroundColor: item.cor }"></span>
+                            <div class="mapa-legenda-item" v-for="item in legenda" :key="(item.cor || item.padrao) + item.rotulo" :title="item.padrao ? item.nomePadrao + ': ' + (item.detalhe || item.rotulo) : (item.detalhe || item.rotulo)">
+                                <span v-if="item.padrao" class="mapa-legenda-cor" :style="{ backgroundImage: 'url(&quot;' + amostraDoPadrao(item.padrao, 20, 20) + '&quot;)' }"></span>
+                                <span v-else class="mapa-legenda-cor" :style="{ backgroundColor: item.cor }"></span>
                                 <span class="mapa-legenda-rotulo">{{ item.rotulo }}</span>
                             </div>
                         </div>
@@ -821,6 +856,8 @@
                 }
             },
             methods: {
+                // Amostra do padrão na legenda
+                amostraDoPadrao,
                 // Botão Executar / Pausar / Continuar
                 executar() {
                     if (this.pausado) {
@@ -883,6 +920,8 @@
                     const mapa = {
                         paises,
                         pintarPais: (nome, cor) => this.pintarPais(nome, cor),
+                        desenharPadrao: (nome, padrao) => this.desenharPadrao(nome, padrao),
+                        tocarNota,
                         visitar: (pais) => this.$emit('pais-atual', pais['País']),
                         esperar: () => this.esperar(),
                         get execucaoId() { return painel.execucaoId; }
@@ -953,6 +992,7 @@
                         const svg = this.$el.querySelector('svg');
                         if (svg && this.continente.prepararMapa) this.continente.prepararMapa(svg);
                         this.ajustarViewBox();
+                        this.prepararPadroes();
                         console.log('✅ Mapa carregado');
                     } catch (error) {
                         console.error('❌ Erro ao carregar mapa:', error);
@@ -1299,9 +1339,9 @@
                 montarTooltip(pais, clientX, clientY) {
                     // o tooltip e posicionado dentro de .mapa-area (nao do painel)
                     const caixa = this.$refs.area.getBoundingClientRect();
-                    // A coluna da tabela e as colunas dos blocos executados,
-                    // na ordem das colunas dos dados
-                    const colunas = [this.coluna, ...this.colunasVisualizadas];
+                    // As colunas da tabela e as colunas dos blocos
+                    // executados, na ordem das colunas dos dados
+                    const colunas = [...(this.colunas || []), ...this.colunasVisualizadas];
                     return {
                         nome: pais['País'],
                         atributos: Object.keys(pais)
@@ -1365,10 +1405,96 @@
                         });
                     }
 
+                    // Tira os padrões (as máscaras ficam só com os lagos)
+                    svg.querySelectorAll('.mascara-padrao [data-pais]').forEach(el => el.remove());
+
                     // Reativa o fade só depois do repaint com o cinza
                     svg.getBoundingClientRect();
                     mapa.classList.remove('sem-transicao');
                     console.log('🔄 Mapa resetado');
+                },
+                // Camada dos padrões do bloco "Desenhar", por cima das cores.
+                // Para cada padrão: um retângulo do tamanho do mapa,
+                // preenchido com o padrão (preto) e recortado por uma
+                // máscara com as formas dos países que o recebem. Assim o
+                // padrão fica com o mesmo tamanho em todos os países,
+                // qualquer que seja o transform de cada um no SVG. O
+                // ladrilho é proporcional à largura do mapa (como o --traco
+                // das fronteiras). Os lagos (#lakes, que ficam por cima dos
+                // países) entram na máscara em preto, para a água não
+                // receber o padrão. A camada vai no fim do SVG, então o
+                // contorno da seleção (acrescentado depois) fica por cima.
+                prepararPadroes() {
+                    const svg = this.$el.querySelector('svg');
+                    if (!svg || svg.querySelector('.camada-padroes')) return;
+                    const vb = svg.viewBox.baseVal;
+                    const ns = 'http://www.w3.org/2000/svg';
+                    const ladrilho = vb.width / 110;
+                    const area = `x="${vb.x}" y="${vb.y}" width="${vb.width}" height="${vb.height}"`;
+                    let defs = '';
+                    let camada = '';
+                    for (const { id } of PADROES) {
+                        defs += padraoSvg(id, `padrao-${id}`, ladrilho) +
+                            `<mask id="mascara-padrao-${id}" class="mascara-padrao" data-padrao="${id}" maskUnits="userSpaceOnUse" ${area}></mask>`;
+                        camada += `<rect ${area} fill="url(#padrao-${id})" mask="url(#mascara-padrao-${id})"/>`;
+                    }
+                    const grupo = document.createElementNS(ns, 'g');
+                    grupo.classList.add('camada-padroes');
+                    grupo.innerHTML = `<defs>${defs}</defs>${camada}`;
+                    svg.appendChild(grupo);
+
+                    const lagos = svg.querySelector('#lakes');
+                    if (lagos) {
+                        for (const mascara of grupo.querySelectorAll('.mascara-padrao')) {
+                            const copia = this.copiaNaRaiz(lagos, '#000');
+                            if (copia) mascara.appendChild(copia);
+                        }
+                    }
+                },
+                // Cópia de um elemento do SVG para um grupo na raiz: um <g>
+                // com a matriz do elemento até a raiz (como em
+                // marcarSelecionado) e o clone dentro, sem ids, com
+                // preenchimento cor e sem traço. null se não dá para medir.
+                copiaNaRaiz(elemento, cor) {
+                    const svg = this.$el.querySelector('svg');
+                    const ctmRaiz = svg.getScreenCTM();
+                    const ctm = elemento.getScreenCTM();
+                    if (!ctmRaiz || !ctm) return null;
+                    const m = ctmRaiz.inverse().multiply(ctm);
+                    const grupo = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                    grupo.setAttribute('transform', `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+                    const copia = elemento.cloneNode(true);
+                    copia.removeAttribute('transform');
+                    for (const el of [copia, ...copia.querySelectorAll('*')]) {
+                        el.removeAttribute('id');
+                        el.style.fill = cor;
+                        el.setAttribute('fill', cor);
+                        el.style.stroke = 'none';
+                        el.setAttribute('stroke', 'none');
+                    }
+                    grupo.appendChild(copia);
+                    return grupo;
+                },
+                // Bloco "Desenhar": cobre o país com o padrão, por cima da
+                // cor. Cada país tem no máximo um padrão: um novo substitui
+                // o anterior (como a cor no "Pintar").
+                desenharPadrao(nomePais, padrao) {
+                    const svg = this.$el.querySelector('svg');
+                    const elemento = this.elementoDoPais(nomePais);
+                    const mascara = svg && svg.querySelector(`#mascara-padrao-${padrao}`);
+                    if (!elemento || !mascara) {
+                        console.warn(`⚠️ Não foi possível desenhar ${padrao} em ${nomePais}`);
+                        return;
+                    }
+                    svg.querySelectorAll('.mascara-padrao [data-pais]').forEach(el => {
+                        if (el.dataset.pais === nomePais) el.remove();
+                    });
+                    const copia = this.copiaNaRaiz(elemento, '#fff');
+                    if (!copia) return;
+                    copia.dataset.pais = nomePais;
+                    // Antes dos lagos (em preto), que precisam ficar por cima
+                    const lagos = mascara.querySelector(':scope > :not([data-pais])');
+                    mascara.insertBefore(copia, lagos);
                 },
                 pintarPais(nomePais, cor) {
                     console.log(`🎨 Tentando pintar: ${nomePais} de ${cor}`);
@@ -1455,13 +1581,13 @@
                     colunasCalculadas: [],
                     paisesISOMapping: {},
                     loading: true,
-                    // Coluna da tabela em exibição: a ordem da tabela é a
-                    // ordem em que o laço percorre os países
-                    // (na sala, definida ao ler as respostas)
-                    colunaSelecionada: continente ? continente.colunaInicial || null : null,
-                    // Ordenação da tabela, lembrada por coluna.
-                    // Colunas ausentes usam ORDENACAO_PADRAO.
-                    ordenacoes: {},
+                    // Colunas escolhidas para a tabela (duas, ao lado do
+                    // nome do país). Pode ter colunas que não existem (ainda)
+                    // nos dados; colunasExibidas filtra e completa.
+                    colunasTabela: continente && continente.colunaInicial ? [continente.colunaInicial] : [],
+                    // Ordenação da tabela: é também a ordem em que o laço
+                    // percorre os países
+                    ordenacao: { ...ORDENACAO_PADRAO },
                     // País que o laço do mapa principal está visitando
                     // (destaque na tabela); null fora da execução
                     paisEmExecucao: null,
@@ -1496,26 +1622,24 @@
                 rotulosColunas() {
                     return {};
                 },
-                ordenacaoAtual: {
-                    get() {
-                        return this.ordenacoes[this.colunaSelecionada] || ORDENACAO_PADRAO;
-                    },
-                    set(ordenacao) {
-                        this.ordenacoes[this.colunaSelecionada] = ordenacao;
+                // As duas colunas mostradas na tabela: as escolhidas que
+                // existem nos dados, completadas com as primeiras colunas
+                colunasExibidas() {
+                    const todas = colunasDosDados(this.paises);
+                    const colunas = this.colunasTabela.filter(c => todas.includes(c)).slice(0, 2);
+                    for (const c of todas) {
+                        if (colunas.length >= 2) break;
+                        if (!colunas.includes(c)) colunas.push(c);
                     }
+                    return colunas;
                 },
                 // Países na ordem da tabela: é também a ordem em que o laço
-                // "para cada país" pinta o mapa
+                // "para cada país" pinta o mapa. Ordenação por uma coluna
+                // que não existe mais volta à padrão.
                 paisesOrdenados() {
-                    return ordenarPaises(this.paises, this.colunaSelecionada, this.ordenacaoAtual);
-                }
-            },
-            watch: {
-                // Ao trocar a coluna, muda a ordem em que o laço percorre
-                // os países: o mapa volta ao cinza (e para a execução) até
-                // o aluno executar de novo
-                colunaSelecionada() {
-                    if (this.$refs.mapa) this.$refs.mapa.resetarMapa();
+                    const { por } = this.ordenacao;
+                    const valida = por === 'País' || colunasDosDados(this.paises).includes(por);
+                    return ordenarPaises(this.paises, valida ? this.ordenacao : ORDENACAO_PADRAO);
                 }
             },
             async mounted() {
@@ -1639,7 +1763,6 @@
                     this.sala.avisos = avisos;
                     this.paisesBase = regioes;
                     this.paisesISOMapping = isoDasRegioes();
-                    if (!(this.colunaSelecionada in this.paises[0])) this.colunaSelecionada = COLUNA_REGIAO;
                     if (mudou && this.$refs.mapa) this.$refs.mapa.resetarMapa();
                 },
                 escolherPerguntaSala(pergunta) {
@@ -1675,17 +1798,17 @@
                     const blockly = this.$refs.blockly;
                     return !!blockly && !!blockly.exportarWorkspace();
                 },
-                // Botão "Baixar projeto": salva em um .json os blocos, a
-                // ordenação de cada coluna e a coluna em exibição, para
-                // abrir depois (ou em outro computador)
+                // Botão "Baixar projeto": salva em um .json os blocos, as
+                // colunas da tabela e a ordenação, para abrir depois (ou em
+                // outro computador)
                 baixarProjeto() {
                     const projeto = {
                         formato: PROJETO_FORMATO,
                         versao: PROJETO_VERSAO,
                         criadoEm: new Date().toISOString(),
                         continente: this.continente.id,
-                        colunaSelecionada: this.colunaSelecionada,
-                        ordenacoes: this.ordenacoes,
+                        colunasTabela: this.colunasExibidas,
+                        ordenacao: this.ordenacao,
                         colunasCalculadas: this.colunasCalculadas,
                         workspace: this.$refs.blockly.exportarWorkspace()
                     };
@@ -1758,12 +1881,21 @@
 
                     // Colunas que não existem mais nos dados são ignoradas
                     const colunas = Object.keys(this.paises[0] || {});
-                    this.ordenacoes = Object.fromEntries(
-                        Object.entries(projeto.ordenacoes || {}).filter(([c]) => colunas.includes(c))
-                    );
-                    if (colunas.includes(projeto.colunaSelecionada)) {
-                        this.colunaSelecionada = projeto.colunaSelecionada;
+                    let colunasTabela = projeto.colunasTabela;
+                    let ordenacao = projeto.ordenacao;
+                    if (projeto.versao < 4) {
+                        // Antes: uma coluna em exibição, com a sua ordenação
+                        // ('valor' era a própria coluna)
+                        const coluna = projeto.colunaSelecionada;
+                        const antiga = (projeto.ordenacoes || {})[coluna];
+                        colunasTabela = [coluna];
+                        ordenacao = antiga && { por: antiga.por === 'País' ? 'País' : coluna, direcao: antiga.direcao };
                     }
+                    const escolhidas = (colunasTabela || []).filter(c => colunas.includes(c));
+                    if (escolhidas.length) this.colunasTabela = escolhidas;
+                    this.ordenacao = ordenacao && (ordenacao.por === 'País' || colunas.includes(ordenacao.por))
+                        ? { por: ordenacao.por, direcao: ordenacao.direcao === 'desc' ? 'desc' : 'asc' }
+                        : { ...ORDENACAO_PADRAO };
                     // Espera os dados novos (sala, colunas calculadas)
                     // chegarem ao BlocklyPanel: os menus das condições
                     // são validados contra eles ao carregar os blocos
@@ -1814,7 +1946,7 @@
                     this.colunasCalculadas.push(coluna);
                 },
                 // Remove uma coluna calculada e as que dependem dela. Se
-                // estava em exibição, volta à primeira coluna
+                // estava na tabela, outra coluna entra no lugar
                 removerColuna(nome) {
                     const removidas = new Set([nome]);
                     this.colunasCalculadas = this.colunasCalculadas.filter(c => {
@@ -1822,11 +1954,9 @@
                         if (c.nome === nome || usa) { removidas.add(c.nome); return false; }
                         return true;
                     });
-                    for (const c of removidas) delete this.ordenacoes[c];
-                    if (removidas.has(this.colunaSelecionada)) {
-                        this.colunaSelecionada = Object.keys(this.paises[0] || {})
-                            .find(c => c !== 'País' && !c.startsWith('Coordenada')) || null;
-                    }
+                    // Na tabela, colunasExibidas põe outra no lugar
+                    this.colunasTabela = this.colunasTabela.filter(c => !removidas.has(c));
+                    if (removidas.has(this.ordenacao.por)) this.ordenacao = { ...ORDENACAO_PADRAO };
                 },
                 // Clique numa linha da tabela: seleciona o país e o mapa voa
                 // até ele; clicar de novo na mesma linha volta ao mapa inteiro

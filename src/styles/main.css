@@ -260,6 +260,39 @@ body {
     background-color: #4d6b8f;
 }
 
+/* Menu do cabeçalho que escolhe a coluna: o nome da coluna com um ▾ e
+   um contorno claro, para parecer clicável. O select nativo fica por
+   cima, invisível (abre a lista do sistema ao clicar); as opções usam o
+   preto sobre branco do sistema. */
+.dados-table th .th-coluna {
+    position: relative;
+    display: inline-block;
+    padding: 3px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.dados-table th .th-coluna:hover,
+.dados-table th .th-coluna:focus-within {
+    border-color: var(--text-light);
+}
+
+.dados-table th .th-coluna select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+.dados-table th .th-coluna option {
+    color: var(--color-neutral-black);
+    background-color: var(--color-neutral-white);
+    text-transform: none;
+}
+
 /* Valores numéricos alinhados à direita (casas decimais alinhadas) */
 .dados-table .numerico {
     text-align: right;
@@ -363,6 +396,56 @@ body {
     font-family: inherit;
     font-size: 15px;
     font-weight: 600;
+}
+
+/* Seletor de nota do bloco "Tocar nota": teclado de Dó a Dó, uma
+   tecla colorida por nota (cor em --cor-nota). A tecla escolhida fica
+   afundada e com contorno; ao tocar, ela desce um pouco. */
+.teclado-notas {
+    display: flex;
+    gap: 4px;
+    padding: 8px;
+}
+
+.tecla-nota {
+    width: 40px;
+    height: 120px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 0 8px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-neutral-black);
+    background:
+        linear-gradient(to bottom, #FFFFFF 0%, #FFFFFF 55%, var(--cor-nota) 55%, var(--cor-nota) 100%);
+    border: 2px solid #C8C8C8;
+    border-radius: 4px 4px 10px 10px;
+    box-shadow: 0 4px 0 #BDBDBD;
+    cursor: pointer;
+    transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.tecla-nota:hover {
+    border-color: var(--cor-nota);
+}
+
+.tecla-nota.escolhida {
+    border-color: var(--color-neutral-black);
+    box-shadow: 0 2px 0 #9E9E9E;
+    transform: translateY(2px);
+}
+
+.tecla-nota.tocando {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 #9E9E9E;
+}
+
+.tecla-nome {
+    padding: 2px 4px;
+    background-color: rgba(255, 255, 255, 0.85);
+    border-radius: 4px;
 }
 
 /* Seletor de cor do bloco "Pintar" (FieldColour): células maiores que
@@ -550,6 +633,19 @@ body {
     border-radius: 4px;
     border: 1px solid rgba(0, 0, 0, 0.25);
     flex-shrink: 0;
+}
+
+/* Camada dos padrões do bloco "Desenhar" (por cima das cores): não
+   pode capturar o mouse, senão o tooltip e o clique nos países param.
+   Sem traço: a regra das fronteiras (.mapa-svg g, traço branco) também
+   pegava o grupo e as formas dos padrões herdavam um contorno branco,
+   que picotava as linhas */
+.mapa-svg .camada-padroes,
+.mapa-svg .camada-padroes * {
+    pointer-events: none;
+    stroke: none !important;
+    transition: none;
+    filter: none;
 }
 
 /* Tooltip do pais sob o mouse (nome + atributos usados na visualizacao).

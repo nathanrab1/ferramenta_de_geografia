@@ -1,5 +1,7 @@
 import { compararValores } from '../utils/ordenacao.js';
 import { termosDo } from '../continentes.js';
+import { PADROES, nomeDoPadrao, amostraDoPadrao } from '../utils/padroes.js';
+import { NOTAS, notaPorId, tocarNota } from '../utils/som.js';
 
 const { markRaw } = Vue;
 
@@ -109,7 +111,7 @@ export default {
         },
         inicializarBlockly() {
             // Limpar definições anteriores se existirem
-            const tipos = ['iniciar_programa', 'pintar', 'se', 'condicao_texto', 'condicao_texto_diferente', 'condicao_numero', 'condicao_entre'];
+            const tipos = ['iniciar_programa', 'pintar', 'desenhar', 'tocar_nota', 'se', 'condicao_texto', 'condicao_texto_diferente', 'condicao_numero', 'condicao_entre'];
             for (const tipo of tipos) {
                 delete Blockly.Blocks[tipo];
                 if (Blockly.JavaScript) delete Blockly.JavaScript[tipo];
@@ -204,6 +206,104 @@ export default {
             Blockly.JavaScript['pintar'] = function(block) {
                 const cor = block.getFieldValue('COR');
                 return `mapa.pintarPais(paisAtual['País'], '${cor}');\n`;
+            };
+
+            // Bloco "Desenhar [padrão]": desenha o padrão (sempre preto) por
+            // cima da cor do país atual do laço. O menu mostra uma amostra
+            // de cada padrão.
+            Blockly.Blocks['desenhar'] = {
+                init: function() {
+                    const opcoes = PADROES.map(p => [
+                        { src: amostraDoPadrao(p.id), width: 36, height: 24, alt: p.nome },
+                        p.id
+                    ]);
+                    this.appendDummyInput()
+                        .appendField("Desenhar")
+                        .appendField(new Blockly.FieldDropdown(opcoes), "PADRAO");
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour(COR_BLOCO_GERAL);
+                    this.setTooltip(`Cobre ${termos.atual} com o padrão escolhido, em preto, por cima da cor`);
+                }
+            };
+
+            Blockly.JavaScript['desenhar'] = function(block) {
+                const padrao = block.getFieldValue('PADRAO');
+                return `mapa.desenharPadrao(paisAtual['País'], '${padrao}');\n`;
+            };
+
+            // Campo de nota musical: mostra a nota escolhida; ao clicar, abre
+            // um teclado de Dó a Dó (como o seletor de cor do "Pintar").
+            // Clicar numa tecla toca a nota e a escolhe; o teclado fica
+            // aberto para o aluno experimentar outras, e fecha ao clicar
+            // fora.
+            class FieldNota extends Blockly.Field {
+                constructor(valor, validador) {
+                    super(valor, validador);
+                    this.SERIALIZABLE = true;
+                    this.CURSOR = 'pointer';
+                }
+                static fromJson(opcoes) {
+                    return new FieldNota(opcoes.value);
+                }
+                doClassValidation_(valor) {
+                    return notaPorId(valor) ? valor : null;
+                }
+                getText_() {
+                    const nota = notaPorId(this.getValue());
+                    return nota ? `♪ ${nota.nome}` : '';
+                }
+                showEditor_() {
+                    const conteudo = Blockly.DropDownDiv.getContentDiv();
+                    conteudo.textContent = '';
+                    const teclado = document.createElement('div');
+                    teclado.className = 'teclado-notas';
+                    const marcar = () => teclado.querySelectorAll('.tecla-nota').forEach(t =>
+                        t.classList.toggle('escolhida', t.dataset.nota === this.getValue()));
+                    for (const nota of NOTAS) {
+                        const tecla = document.createElement('button');
+                        tecla.type = 'button';
+                        tecla.className = 'tecla-nota';
+                        tecla.dataset.nota = nota.id;
+                        tecla.style.setProperty('--cor-nota', nota.cor);
+                        tecla.title = nota.nome;
+                        tecla.innerHTML = `<span class="tecla-nome">${nota.id === 'do2' ? 'Dó' : nota.nome}</span>`;
+                        tecla.addEventListener('pointerdown', (e) => {
+                            e.preventDefault();
+                            tocarNota(nota.id);
+                            this.setValue(nota.id);
+                            marcar();
+                            tecla.classList.add('tocando');
+                            setTimeout(() => tecla.classList.remove('tocando'), 180);
+                        });
+                        teclado.appendChild(tecla);
+                    }
+                    conteudo.appendChild(teclado);
+                    marcar();
+                    Blockly.DropDownDiv.setColour('#FFFFFF', '#D5D5D5');
+                    Blockly.DropDownDiv.showPositionedByField(this);
+                }
+            }
+            Blockly.fieldRegistry.register('field_nota', FieldNota);
+
+            // Bloco "Tocar nota [♪ nota]": toca a nota quando o laço passa
+            // pelo país (dentro de um "se", o aluno ouve quais países
+            // atendem à condição)
+            Blockly.Blocks['tocar_nota'] = {
+                init: function() {
+                    this.appendDummyInput()
+                        .appendField("Tocar nota")
+                        .appendField(new FieldNota('do'), "NOTA");
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour(COR_BLOCO_GERAL);
+                    this.setTooltip(`Toca a nota escolhida quando o laço passa por ${termos.atual}`);
+                }
+            };
+
+            Blockly.JavaScript['tocar_nota'] = function(block) {
+                const nota = block.getFieldValue('NOTA');
+                return `mapa.tocarNota('${nota}');\n`;
             };
 
             const panel = this;
@@ -401,7 +501,8 @@ export default {
         },
         // Biblioteca de blocos, em categorias (uma linha de abas acima do
         // workspace; ao clicar, os blocos da categoria aparecem logo
-        // abaixo). "Geral" vem primeiro, com o "se" e o "pintar"; depois
+        // abaixo). "Geral" vem primeiro, com o "se" e as ações (pintar,
+        // desenhar padrão, tocar nota); depois
         // as condições que encaixam no "se": "Categórico" (colunas de
         // texto) e "Numérico" (colunas numéricas).
         toolbox() {
@@ -409,7 +510,7 @@ export default {
             return {
                 kind: 'categoryToolbox',
                 contents: [
-                    { kind: 'category', name: 'Geral', colour: COR_BLOCO_GERAL, contents: blocos(['se', 'pintar']) },
+                    { kind: 'category', name: 'Geral', colour: COR_BLOCO_GERAL, contents: blocos(['se', 'pintar', 'desenhar', 'tocar_nota']) },
                     { kind: 'category', name: 'Categórico', colour: COR_BLOCO_CONDICAO, contents: blocos(['condicao_texto', 'condicao_texto_diferente']) },
                     { kind: 'category', name: 'Numérico', colour: COR_BLOCO_NUMERICO, contents: blocos(['condicao_numero', 'condicao_entre']) }
                 ]
@@ -552,16 +653,23 @@ export default {
             const texto = `${nome} ${op} ${br(cond.getFieldValue('VALOR'))}`;
             return { rotulo: texto, detalhe: texto, coluna };
         },
-        // Legenda do mapa: um item por bloco "Pintar" que vai executar
-        // (dentro do "para cada país"), com a cor e as condições dos "se"
-        // que o envolvem. Sem condição, o rótulo é "Todos os países".
-        // Devolve também as colunas usadas nas condições (tooltip do mapa).
+        // Legenda do mapa: um item por bloco "Pintar" ou "Desenhar" que
+        // vai executar (dentro do "para cada país"), com a cor ou o padrão
+        // e as condições dos "se" que o envolvem. Sem condição, o rótulo é
+        // "Todos os países". As cores vêm antes dos padrões. Devolve
+        // também as colunas usadas nas condições (tooltip do mapa).
+        // Cada item: { cor } ou { padrao, nomePadrao }, mais rotulo e
+        // detalhe.
         montarLegenda(workspace) {
             const itens = [];
             const vistos = new Set();
             const colunas = new Set();
+            const acoes = [
+                ...workspace.getBlocksByType('pintar', true),
+                ...workspace.getBlocksByType('desenhar', true)
+            ];
 
-            for (const bloco of workspace.getBlocksByType('pintar', true)) {
+            for (const bloco of acoes) {
                 if (bloco.getRootBlock().type !== 'iniciar_programa') continue;
 
                 const condicoes = [];
@@ -573,16 +681,18 @@ export default {
                     colunas.add(condicao.coluna);
                 }
 
-                const cor = bloco.getFieldValue('COR');
                 const rotulo = condicoes.length
                     ? condicoes.map(c => c.rotulo).join(' e ')
                     : termosDo(this.continente).todos;
                 const detalhe = condicoes.map(c => c.detalhe).join(' e ');
+                const marca = bloco.type === 'pintar'
+                    ? { cor: bloco.getFieldValue('COR') }
+                    : { padrao: bloco.getFieldValue('PADRAO'), nomePadrao: nomeDoPadrao(bloco.getFieldValue('PADRAO')) };
 
-                const chave = `${cor}|${rotulo}`;
+                const chave = `${marca.cor || marca.padrao}|${rotulo}`;
                 if (vistos.has(chave)) continue;
                 vistos.add(chave);
-                itens.push({ cor, rotulo, detalhe });
+                itens.push({ ...marca, rotulo, detalhe });
             }
             return { itens, colunas: [...colunas] };
         },

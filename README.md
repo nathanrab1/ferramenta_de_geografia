@@ -13,7 +13,9 @@ Aplicação web interativa para ensino de regionalização de continentes usando
 │   ├── 📂 components/            # Componentes Vue
 │   │   └── BlocklyPanel.js      # Painel de programação visual
 │   ├── 📂 utils/
-│   │   └── ordenacao.js         # Ordenação dos países (tabela e laço)
+│   │   ├── ordenacao.js         # Ordenação dos países (tabela e laço)
+│   │   ├── padroes.js           # Padrões (hachuras) do bloco "Desenhar"
+│   │   └── som.js               # Notas e som do bloco "Tocar nota"
 │   ├── 📂 assets/
 │   │   ├── 📂 data/             # Dados JSON, um par por continente
 │   │   │   ├── america_paises.json / america_iso.json
@@ -122,12 +124,22 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
   San Marino e Vaticano na Europa; Singapura e Timor-Leste na Ásia; os cinco insulares da África e
   os dez insulares da Oceania têm um círculo. Taiwan, a Caxemira, o Saara Ocidental e territórios
   fora da tabela ficam cinza.
-- **Um único workspace** (um programa só), qualquer que seja a coluna em
-  exibição na tabela; cada condição escolhe a sua coluna. A coluna da tabela
-  define só a ordem em que o laço percorre os países (ao trocá-la, o mapa é limpo).
+- **Um único workspace** (um programa só); cada condição escolhe a sua coluna.
+- Tabela da esquerda com o nome do país e **duas colunas**: o menu (▾) no
+  cabeçalho de cada uma escolhe qual coluna aparece ali (escolher a que está do
+  outro lado troca as duas de lugar).
 - Biblioteca de blocos em categorias, em abas no topo do workspace:
   - **Geral** (amarelo): "se ⬚ então", com encaixe para uma condição (como no
-    Scratch; sem condição não executa), e "Pintar".
+    Scratch; sem condição não executa), e as ações:
+    - "Pintar [cor]": a cor do país (camada de baixo).
+    - "Desenhar [padrão]": listras diagonais, listras horizontais, bolinhas,
+      xadrez ou cruzado, sempre em preto, por cima da cor. Com cor para um
+      critério e padrão para outro, o aluno compara duas regionalizações no
+      mesmo mapa. Um país tem no máximo um padrão (o último vale).
+    - "Tocar nota [♪]": toca uma nota da escala de Dó a Dó quando o laço passa
+      pelo país (dentro de um "se", ouve-se quais países atendem à condição).
+      A nota se escolhe num teclado colorido que toca cada tecla ao clicar. O
+      som é sintetizado pelo navegador (`src/utils/som.js`), sem arquivos.
   - **Categórico** (laranja): "[coluna] = [valor]" e "[coluna] ≠ [valor]",
     só com as colunas de texto; o menu de valores mostra apenas os valores da
     coluna escolhida.
@@ -136,20 +148,21 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
     Números aceitam vírgula. Valores ausentes nunca satisfazem uma condição
     (nem o ≠).
 - Bloco de iteração "para cada país" com animação de varredura e slider de velocidade
-- Tabela ordenável pelos cabeçalhos (nome do país ou valor da coluna,
-  crescente/decrescente; Região usa a ordem Norte, Central, Sul). A ordem da
-  tabela é a ordem em que o laço pinta o mapa, e cada coluna lembra a sua
-  ordenação.
-- Legenda automática (uma linha por cor, com as condições que levam a ela) e
+- Tabela ordenável pelos cabeçalhos (clique fora do menu: nome do país ou
+  uma das duas colunas, crescente/decrescente; Região usa a ordem Norte,
+  Central, Sul). A ordem da tabela é a ordem em que o laço pinta o mapa.
+- Legenda automática (uma linha por cor e por padrão, com as condições que
+  levam a eles; os padrões são definidos em `src/utils/padroes.js`) e
   tooltip do mapa com os valores das colunas usadas
 - Botão Parar / Resetar
 
 - Baixar/abrir projeto: botões no painel Blockly salvam em um `.json` os
-  blocos, a ordenação de cada coluna, a coluna em exibição e o continente, e
+  blocos, as duas colunas da tabela, a ordenação e o continente, e
   reabrem esse arquivo depois (ou em outro computador). Abrir um projeto de
   outro continente troca de continente antes de abrir. O formato está na
-  versão 3: projetos das versões 1 e 2 (um workspace por coluna, com os "se"
-  antigos) abrem sem os blocos, só com as colunas e as ordenações.
+  versão 4: projetos das versões 1 e 2 (um workspace por coluna, com os "se"
+  antigos) abrem sem os blocos; os das versões 1 a 3 abrem com a coluna que
+  estava em exibição como a primeira da tabela, com a ordenação dela.
 
 ### 🔜 Próximas features
 - Persistência automática no navegador (localStorage)
