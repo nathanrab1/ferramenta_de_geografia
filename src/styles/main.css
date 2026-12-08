@@ -398,6 +398,17 @@ body {
     font-weight: 600;
 }
 
+/* Texto preto nos blocos da categoria Geral ("se", "Pintar",
+   "Desenhar", "Tocar nota"), que são amarelos: o branco padrão do Blockly
+   fica pouco legível. O Blockly não marca o bloco com o tipo, então o
+   bloco é reconhecido pela cor do próprio contorno (fill do path, que ele
+   grava em minúsculas; as cores são as de BlocklyPanel.js). O ">" pega
+   só os rótulos do próprio bloco, não os dos blocos encaixados nele. */
+.blockly-workspace g.blocklyDraggable:has(> path.blocklyPath[fill="#e3c15e" i]) > g > text.blocklyText,
+.blockly-workspace g.blocklyDraggable:has(> path.blocklyPath[fill="#c9a53e" i]) > g > text.blocklyText {
+    fill: #000 !important;
+}
+
 /* Seletor de nota do bloco "Tocar nota": teclado de Dó a Dó, uma
    tecla colorida por nota (cor em --cor-nota). A tecla escolhida fica
    afundada e com contorno; ao tocar, ela desce um pouco. */

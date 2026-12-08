@@ -15,6 +15,9 @@ const { markRaw } = Vue;
 const COR_BLOCO_LACO = '#4A8A56';
 const COR_BLOCO_NUMERICO = '#5369AB';
 const COR_BLOCO_GERAL = '#E3C15E';
+// O "se" fica num amarelo um pouco mais escuro, para se distinguir das
+// ações da mesma categoria
+const COR_BLOCO_SE = '#C9A53E';
 const COR_BLOCO_CONDICAO = '#C8613D';
 
 // Precedência do gerador de JavaScript do Blockly (ORDER_ATOMIC e
@@ -377,7 +380,7 @@ export default {
                     this.setInputsInline(true);
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_GERAL);
+                    this.setColour(COR_BLOCO_SE);
                     this.setTooltip(`Executa os blocos internos apenas se a condição encaixada valer para ${termos.atual}`);
                 }
             };

@@ -129,8 +129,9 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
   cabeçalho de cada uma escolhe qual coluna aparece ali (escolher a que está do
   outro lado troca as duas de lugar).
 - Biblioteca de blocos em categorias, em abas no topo do workspace:
-  - **Geral** (amarelo): "se ⬚ então", com encaixe para uma condição (como no
-    Scratch; sem condição não executa), e as ações:
+  - **Geral** (amarelo, com texto preto): "se ⬚ então", num amarelo mais
+    escuro, com encaixe para uma condição (como no Scratch; sem condição não
+    executa), e as ações:
     - "Pintar [cor]": a cor do país (camada de baixo).
     - "Desenhar [padrão]": listras diagonais, listras horizontais, bolinhas,
       xadrez ou cruzado, sempre em preto, por cima da cor. Com cor para um
