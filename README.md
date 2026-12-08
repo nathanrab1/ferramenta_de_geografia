@@ -122,25 +122,34 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
   San Marino e Vaticano na Europa; Singapura e Timor-Leste na Ásia; os cinco insulares da África e
   os dez insulares da Oceania têm um círculo. Taiwan, a Caxemira, o Saara Ocidental e territórios
   fora da tabela ficam cinza.
-- **Um workspace por coluna da tabela**: o dropdown "Visualizar coluna" escolhe
-  qual regionalização está sendo editada; os blocos de cada coluna ficam
-  guardados (em memória) ao trocar de coluna, permitindo várias
-  regionalizações no mesmo projeto. Ao trocar de coluna o mapa é limpo.
-- Biblioteca de blocos conforme o tipo da coluna: sempre "Pintar", mais
-  "se coluna = valor" (colunas de texto) ou "se >", "se <", "se entre", "se ="
-  (colunas numéricas). A coluna dos blocos "se" é fixa (a do workspace).
+- **Um único workspace** (um programa só), qualquer que seja a coluna em
+  exibição na tabela; cada condição escolhe a sua coluna. A coluna da tabela
+  define só a ordem em que o laço percorre os países (ao trocá-la, o mapa é limpo).
+- Biblioteca de blocos em categorias, em abas no topo do workspace:
+  - **Geral** (amarelo): "se ⬚ então", com encaixe para uma condição (como no
+    Scratch; sem condição não executa), e "Pintar".
+  - **Categórico** (laranja): "[coluna] = [valor]" e "[coluna] ≠ [valor]",
+    só com as colunas de texto; o menu de valores mostra apenas os valores da
+    coluna escolhida.
+  - **Numérico** (azul): "[coluna] [> < = ≠] [número]" e "[coluna] entre [ ]
+    e [ ]" (limites inclusos, em qualquer ordem), só com as colunas numéricas.
+    Números aceitam vírgula. Valores ausentes nunca satisfazem uma condição
+    (nem o ≠).
 - Bloco de iteração "para cada país" com animação de varredura e slider de velocidade
 - Tabela ordenável pelos cabeçalhos (nome do país ou valor da coluna,
   crescente/decrescente; Região usa a ordem Norte, Central, Sul). A ordem da
   tabela é a ordem em que o laço pinta o mapa, e cada coluna lembra a sua
   ordenação.
-- Legenda automática e tooltip do mapa com os valores da coluna
+- Legenda automática (uma linha por cor, com as condições que levam a ela) e
+  tooltip do mapa com os valores das colunas usadas
 - Botão Parar / Resetar
 
 - Baixar/abrir projeto: botões no painel Blockly salvam em um `.json` os
-  blocos de todas as colunas, a ordenação de cada uma, a coluna em exibição
-  e o continente, e reabrem esse arquivo depois (ou em outro computador).
-  Abrir um projeto de outro continente troca de continente antes de abrir.
+  blocos, a ordenação de cada coluna, a coluna em exibição e o continente, e
+  reabrem esse arquivo depois (ou em outro computador). Abrir um projeto de
+  outro continente troca de continente antes de abrir. O formato está na
+  versão 3: projetos das versões 1 e 2 (um workspace por coluna, com os "se"
+  antigos) abrem sem os blocos, só com as colunas e as ordenações.
 
 ### 🔜 Próximas features
 - Persistência automática no navegador (localStorage)

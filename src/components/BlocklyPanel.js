@@ -6,6 +6,23 @@ const { markRaw } = Vue;
 // Tema do workspace com as cores do app (colors.css): fundo do painel
 // em cinza-claro, biblioteca de blocos em branco e marcadores em
 // azul-escuro. As cores dos blocos ficam em cada bloco (setColour).
+// Cores dos blocos: laço em verde (um tom mais escuro que o verde da
+// paleta do app, #5FA56C, do botão de executar), "se" e "pintar" (categoria Geral) em amarelo e as
+// condições que encaixam no "se": a categórica em laranja e a numérica
+// em azul. As categorias da biblioteca usam a cor dos seus blocos.
+const COR_BLOCO_LACO = '#4A8A56';
+const COR_BLOCO_NUMERICO = '#5369AB';
+const COR_BLOCO_GERAL = '#E3C15E';
+const COR_BLOCO_CONDICAO = '#C8613D';
+
+// Precedência do gerador de JavaScript do Blockly (ORDER_ATOMIC e
+// ORDER_NONE), para os blocos de condição e o "se"
+const ORDEM_ATOMICA = 0;
+const ORDEM_NENHUMA = 99;
+
+// Operadores do bloco de condição numérica: [texto no bloco, valor]
+const OPERADORES = [['>', '>'], ['<', '<'], ['=', '='], ['≠', '!=']];
+
 let temaClicCache = null;
 function temaClic() {
     if (!temaClicCache) {
@@ -31,13 +48,15 @@ function temaClic() {
 export default {
     name: 'BlocklyPanel',
     // paises: já na ordem da tabela; é a ordem em que o laço "para cada
-    // país" percorre (e pinta) os países.
-    // coluna: a coluna da tabela selecionada no DadosPanel. Cada coluna tem
-    // o seu próprio workspace (uma regionalização por coluna); ao trocar a
-    // coluna o painel guarda os blocos da anterior e mostra os da nova.
+    // país" percorre (e pinta) os países. Os blocos de condição tiram
+    // deles as colunas e os valores dos seus menus.
     // continente: entrada de src/continentes.js, para o botão de voltar
     // à tela inicial (mostra o continente atual).
-    props: ['paises', 'coluna', 'continente'],
+    // rotulosColunas: coluna -> nome mostrado, quando difere do nome da
+    // coluna (como no seletor da tabela).
+    // Há um único workspace (um único programa), qualquer que seja a
+    // coluna em exibição na tabela: cada condição escolhe a sua coluna.
+    props: ['paises', 'continente', 'rotulosColunas'],
     // baixar-projeto / abrir-projeto: os botões ficam aqui, mas quem monta
     // e aplica o arquivo é o App (que também guarda a ordenação e a coluna).
     // trocar-continente: botão de voltar à tela inicial (o App decide).
@@ -46,27 +65,13 @@ export default {
         return {
             // markRaw ao atribuir: o workspace do Blockly NAO pode virar
             // um Proxy reativo do Vue (veja criarWorkspace)
-            workspace: null,
-            // Coluna do workspace em exibição. É lida pelos blocos "se" ao
-            // serem criados (coluna fixa, sem dropdown) e pelos geradores.
-            // Só difere de this.coluna durante a troca de workspace.
-            colunaAtual: null,
-            // Estado serializado (JSON do Blockly) dos workspaces das outras
-            // colunas, guardado ao sair delas. Só em memória: recarregar a
-            // página zera tudo.
-            estados: {}
+            workspace: null
         };
-    },
-    computed: {
-        rotulo() {
-            return this.coluna ? this.rotuloColuna(this.coluna) : '';
-        }
     },
     template: `
         <div class="panel blockly-panel">
             <div class="painel-cabecalho blockly-titulo">
                 <button class="btn-contorno btn-continentes" @click="$emit('trocar-continente')" title="Voltar à escolha de continente">{{ continente.nome }}</button>
-                <span class="blockly-titulo-texto">Regionalização por: <strong>{{ rotulo }}</strong></span>
                 <span class="projeto-botoes">
                     <button class="btn-contorno" @click="$emit('baixar-projeto')" title="Salva os blocos de todas as colunas em um arquivo .json">💾 Baixar projeto</button>
                     <button class="btn-contorno" @click="$refs.arquivo.click()" title="Carrega um arquivo .json salvo com o botão Baixar">📂 Abrir projeto</button>
@@ -76,11 +81,6 @@ export default {
             <div id="blocklyDiv" class="blockly-workspace"></div>
         </div>
     `,
-    watch: {
-        coluna(nova, anterior) {
-            if (this.workspace) this.trocarWorkspace(nova, anterior);
-        }
-    },
     mounted() {
         setTimeout(() => {
             this.inicializarBlockly();
@@ -94,34 +94,25 @@ export default {
         };
     },
     methods: {
-        // Rótulo da coluna nos blocos e no título: nome em minúsculas
+        // Nome da coluna nos menus dos blocos e na legenda do mapa
         rotuloColuna(coluna) {
-            return coluna.toLowerCase();
+            return (this.rotulosColunas && this.rotulosColunas[coluna]) || coluna;
         },
-        // Colunas numéricas têm os blocos de comparação (>, <, entre);
-        // as de texto têm o bloco de igualdade
-        colunaNumerica(coluna) {
-            return this.paises.some(p => typeof p[coluna] === 'number');
+        // Colunas dos dados que os blocos de condição podem usar: todas,
+        // exceto o nome do país e as coordenadas do mapa (uso interno),
+        // separadas em numéricas e de texto
+        colunasDoTipo(numericas) {
+            if (!this.paises.length) return [];
+            return Object.keys(this.paises[0])
+                .filter(c => c !== 'País' && !c.startsWith('Coordenada'))
+                .filter(c => this.paises.some(p => typeof p[c] === 'number') === numericas);
         },
         inicializarBlockly() {
-            this.colunaAtual = this.coluna;
-
             // Limpar definições anteriores se existirem
-            delete Blockly.Blocks['iniciar_programa'];
-            delete Blockly.Blocks['pintar'];
-            delete Blockly.Blocks['se_atributo'];
-            delete Blockly.Blocks['se_igual'];
-            delete Blockly.Blocks['se_maior'];
-            delete Blockly.Blocks['se_menor'];
-            delete Blockly.Blocks['se_entre'];
-            if (Blockly.JavaScript) {
-                delete Blockly.JavaScript['iniciar_programa'];
-                delete Blockly.JavaScript['pintar'];
-                delete Blockly.JavaScript['se_atributo'];
-                delete Blockly.JavaScript['se_igual'];
-                delete Blockly.JavaScript['se_maior'];
-                delete Blockly.JavaScript['se_menor'];
-                delete Blockly.JavaScript['se_entre'];
+            const tipos = ['iniciar_programa', 'pintar', 'se', 'condicao_texto', 'condicao_texto_diferente', 'condicao_numero', 'condicao_entre'];
+            for (const tipo of tipos) {
+                delete Blockly.Blocks[tipo];
+                if (Blockly.JavaScript) delete Blockly.JavaScript[tipo];
             }
 
             // Paleta do bloco de pintar: grade de 9 linhas (uma por
@@ -149,11 +140,6 @@ export default {
                 '#fbdafb', '#f9a2f9', '#da6cda', '#da3cda', '#aa3caa', '#6c2c6c', '#3c0c3c'
             ];
             const PALETA_COLUNAS = 7;
-            // Cores dos blocos, iguais às dos blocos dos outros apps do
-            // CLIC: laço em azul, "pintar" em amarelo e os "se" em laranja
-            const COR_BLOCO_LACO = '#5369AB';
-            const COR_BLOCO_PINTAR = '#E3C15E';
-            const COR_BLOCO_SE = '#C8613D';
             const COR_INICIAL = '#e83c2c'; // vermelho
             // "país" nos continentes, "região" na sala de aula
             const termos = termosDo(this.continente);
@@ -210,7 +196,7 @@ export default {
                         .appendField(campoCor, "COR");
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_PINTAR);
+                    this.setColour(COR_BLOCO_GERAL);
                     this.setTooltip(`Pinta ${termos.atual} do laço com a cor escolhida`);
                 }
             };
@@ -220,53 +206,7 @@ export default {
                 return `mapa.pintarPais(paisAtual['País'], '${cor}');\n`;
             };
 
-            // Os blocos "se" não têm dropdown de coluna: a coluna é a do
-            // workspace em exibição. Os blocos só são criados (pela
-            // biblioteca ou ao restaurar o estado guardado) enquanto a sua
-            // coluna está ativa, então a leitura na criação é segura
-            // (programaDaColuna também garante isso ao gerar código de
-            // outra coluna).
             const panel = this;
-            const colunaAtual = () => panel.colunaAtual;
-            const rotuloColuna = (coluna) => panel.rotuloColuna(coluna);
-
-            // Valores únicos de uma coluna de texto, para o dropdown do
-            // "se =", na ordem própria da coluna (ou alfabética). Lê os
-            // dados atuais: na sala eles mudam ao atualizar as respostas.
-            // Respostas vazias (null) não entram.
-            const valoresUnicos = (coluna) =>
-                [...new Set(panel.paises.map(p => p[coluna]).filter(v => v != null))]
-                    .sort((a, b) => compararValores(coluna, a, b))
-                    .map(v => [v, v]);
-
-            // Bloco "se [coluna] = [valor]": executa os blocos internos só
-            // quando o país atual do laço tem o valor escolhido na coluna
-            Blockly.Blocks['se_atributo'] = {
-                init: function() {
-                    const coluna = colunaAtual();
-                    const valores = coluna ? valoresUnicos(coluna) : [];
-                    this.appendDummyInput()
-                        .appendField("se")
-                        .appendField(rotuloColuna(coluna || ''))
-                        .appendField("=")
-                        .appendField(new Blockly.FieldDropdown(
-                            valores.length ? valores : [['(sem dados)', '']]
-                        ), "VALOR");
-                    this.appendStatementInput("DO")
-                        .appendField("então");
-                    this.setPreviousStatement(true, null);
-                    this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_SE);
-                    this.setTooltip(`Executa os blocos internos apenas se ${termos.atual} tiver esse valor na coluna`);
-                }
-            };
-
-            Blockly.JavaScript['se_atributo'] = function(block) {
-                const coluna = JSON.stringify(colunaAtual());
-                const valor = JSON.stringify(block.getFieldValue('VALOR'));
-                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
-                return `if (paisAtual[${coluna}] === ${valor}) {\n${corpo}}\n`;
-            };
 
             // Campo numérico em formato brasileiro: mostra e aceita vírgula
             // como separador decimal (ponto também é aceito ao digitar).
@@ -293,126 +233,187 @@ export default {
             }
             Blockly.fieldRegistry.register('field_numero_br', FieldNumeroBR);
 
-            // Bloco "se [coluna] = [valor]" (colunas numéricas; o de texto
-            // é o se_atributo, com dropdown)
-            Blockly.Blocks['se_igual'] = {
+            // Menu cujas opções mudam (colunas e valores vêm dos dados, que
+            // na sala mudam ao atualizar as respostas, e os valores dependem
+            // da coluna escolhida no mesmo bloco). O FieldDropdown guarda as
+            // opções geradas e valida um valor novo contra essa cópia
+            // antiga; aqui ele sempre gera as opções de novo antes.
+            class MenuDinamico extends Blockly.FieldDropdown {
+                doClassValidation_(novoValor) {
+                    this.getOptions(false);
+                    return super.doClassValidation_(novoValor);
+                }
+            }
+
+            // Opções do menu de colunas (numéricas ou de texto). O Blockly
+            // exige ao menos uma opção.
+            const opcoesColunas = (numericas) => {
+                const colunas = panel.colunasDoTipo(numericas);
+                return colunas.length
+                    ? colunas.map(c => [panel.rotuloColuna(c), c])
+                    : [['(sem colunas)', '']];
+            };
+
+            // Valores únicos de uma coluna de texto, na ordem própria da
+            // coluna (ou alfabética). Lê os dados atuais. Respostas vazias
+            // (null) não entram.
+            const opcoesValores = (coluna) => {
+                const valores = [...new Set(panel.paises.map(p => p[coluna]).filter(v => v != null))]
+                    .sort((a, b) => compararValores(coluna, a, b))
+                    .map(v => [String(v), String(v)]);
+                return valores.length ? valores : [['(sem dados)', '']];
+            };
+
+            // Bloco "se < >": como o do Scratch, com um encaixe para uma
+            // condição; executa os blocos internos só quando a condição
+            // vale para o país atual do laço. Sem condição, não executa.
+            Blockly.Blocks['se'] = {
                 init: function() {
-                    this.appendDummyInput()
-                        .appendField("se")
-                        .appendField(rotuloColuna(colunaAtual() || ''))
-                        .appendField("=")
-                        .appendField(new FieldNumeroBR(0), "VALOR");
+                    this.appendValueInput("COND")
+                        .setCheck("Boolean")
+                        .appendField("se");
                     this.appendStatementInput("DO")
                         .appendField("então");
+                    this.setInputsInline(true);
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_SE);
-                    this.setTooltip(`Executa os blocos internos apenas se ${termos.atual} tiver, nessa coluna, exatamente o valor digitado`);
+                    this.setColour(COR_BLOCO_GERAL);
+                    this.setTooltip(`Executa os blocos internos apenas se a condição encaixada valer para ${termos.atual}`);
                 }
             };
 
-            // Bloco "se [coluna] > [valor]"
-            Blockly.Blocks['se_maior'] = {
+            Blockly.JavaScript['se'] = function(block) {
+                const condicao = Blockly.JavaScript.valueToCode(block, 'COND', ORDEM_NENHUMA) || 'false';
+                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
+                return `if (${condicao}) {\n${corpo}}\n`;
+            };
+
+            // Condições de texto "[coluna ▾] = [valor ▾]" e "[coluna ▾] ≠
+            // [valor ▾]": o segundo menu mostra só os valores que existem na
+            // coluna escolhida no primeiro. Trocar a coluna volta o valor
+            // ao primeiro da nova. diferente: o bloco do "≠".
+            const blocoCategorico = (diferente) => ({
+                init: function() {
+                    const bloco = this;
+                    const campoColuna = new MenuDinamico(() => opcoesColunas(false), function(nova) {
+                        const campoValor = bloco.getField('VALOR');
+                        if (campoValor && nova !== this.getValue()) {
+                            // O menu de valores lê a coluna do bloco, que só
+                            // muda depois desta validação: usa a nova já
+                            bloco.colunaNova = nova;
+                            try {
+                                campoValor.setValue(opcoesValores(nova)[0][1]);
+                            } finally {
+                                delete bloco.colunaNova;
+                            }
+                        }
+                        return nova;
+                    });
+                    const campoValor = new MenuDinamico(() => {
+                        const coluna = bloco.colunaNova ?? bloco.getFieldValue('COLUNA') ?? opcoesColunas(false)[0][1];
+                        return opcoesValores(coluna);
+                    });
+                    this.appendDummyInput()
+                        .appendField(campoColuna, "COLUNA")
+                        .appendField(diferente ? "≠" : "=")
+                        .appendField(campoValor, "VALOR");
+                    this.setOutput(true, "Boolean");
+                    this.setColour(COR_BLOCO_CONDICAO);
+                    this.setTooltip(diferente
+                        ? `Verdadeiro quando ${termos.atual} tem, na coluna escolhida, um valor diferente desse`
+                        : `Verdadeiro quando ${termos.atual} tem esse valor na coluna escolhida`);
+                }
+            });
+            Blockly.Blocks['condicao_texto'] = blocoCategorico(false);
+            Blockly.Blocks['condicao_texto_diferente'] = blocoCategorico(true);
+
+            Blockly.JavaScript['condicao_texto'] = function(block) {
+                const coluna = JSON.stringify(block.getFieldValue('COLUNA'));
+                const valor = JSON.stringify(block.getFieldValue('VALOR'));
+                return [`(paisAtual[${coluna}] === ${valor})`, ORDEM_ATOMICA];
+            };
+
+            // Sem resposta (null, na sala) não conta como diferente, como
+            // os valores ausentes no "≠" numérico
+            Blockly.JavaScript['condicao_texto_diferente'] = function(block) {
+                const coluna = JSON.stringify(block.getFieldValue('COLUNA'));
+                const valor = JSON.stringify(block.getFieldValue('VALOR'));
+                return [`(paisAtual[${coluna}] != null && paisAtual[${coluna}] !== ${valor})`, ORDEM_ATOMICA];
+            };
+
+            // Condição numérica "[coluna ▾] [> < = ≠ ▾] [número]"
+            Blockly.Blocks['condicao_numero'] = {
                 init: function() {
                     this.appendDummyInput()
-                        .appendField("se")
-                        .appendField(rotuloColuna(colunaAtual() || ''))
-                        .appendField(">")
+                        .appendField(new MenuDinamico(() => opcoesColunas(true)), "COLUNA")
+                        .appendField(new Blockly.FieldDropdown(OPERADORES), "OP")
                         .appendField(new FieldNumeroBR(0), "VALOR");
-                    this.appendStatementInput("DO")
-                        .appendField("então");
-                    this.setPreviousStatement(true, null);
-                    this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_SE);
-                    this.setTooltip(`Executa os blocos internos apenas se ${termos.atual} tiver, nessa coluna, um valor maior que o digitado`);
+                    this.setOutput(true, "Boolean");
+                    this.setColour(COR_BLOCO_NUMERICO);
+                    this.setTooltip(`Verdadeiro quando o valor de ${termos.atual} na coluna escolhida obedece à comparação com o número digitado`);
                 }
             };
 
-            // Bloco "se [coluna] < [valor]"
-            Blockly.Blocks['se_menor'] = {
-                init: function() {
-                    this.appendDummyInput()
-                        .appendField("se")
-                        .appendField(rotuloColuna(colunaAtual() || ''))
-                        .appendField("<")
-                        .appendField(new FieldNumeroBR(0), "VALOR");
-                    this.appendStatementInput("DO")
-                        .appendField("então");
-                    this.setPreviousStatement(true, null);
-                    this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_SE);
-                    this.setTooltip(`Executa os blocos internos apenas se ${termos.atual} tiver, nessa coluna, um valor menor que o digitado`);
-                }
+            // Valores ausentes (null, ex.: IDH do Vaticano) viram NaN, que é
+            // falso em toda comparação; sem isso null < 5 seria verdadeiro
+            // (null vira 0). No "≠" o NaN também fica de fora.
+            Blockly.JavaScript['condicao_numero'] = function(block) {
+                const coluna = JSON.stringify(block.getFieldValue('COLUNA'));
+                const op = block.getFieldValue('OP');
+                const valor = Number(block.getFieldValue('VALOR'));
+                const v = `Number(paisAtual[${coluna}] ?? NaN)`;
+                const codigo = op === '='
+                    ? `(${v} === ${valor})`
+                    : op === '!='
+                        ? `(!Number.isNaN(${v}) && ${v} !== ${valor})`
+                        : `(${v} ${op} ${valor})`;
+                return [codigo, ORDEM_ATOMICA];
             };
 
-            // Bloco "se [coluna] entre [valor1] e [valor2]" (limites inclusos)
-            Blockly.Blocks['se_entre'] = {
+            // Condição numérica "[coluna ▾] entre [número] e [número]",
+            // com os limites inclusos
+            Blockly.Blocks['condicao_entre'] = {
                 init: function() {
                     this.appendDummyInput()
-                        .appendField("se")
-                        .appendField(rotuloColuna(colunaAtual() || ''))
+                        .appendField(new MenuDinamico(() => opcoesColunas(true)), "COLUNA")
                         .appendField("entre")
                         .appendField(new FieldNumeroBR(0), "VALOR1")
                         .appendField("e")
                         .appendField(new FieldNumeroBR(0), "VALOR2");
-                    this.appendStatementInput("DO")
-                        .appendField("então");
-                    this.setPreviousStatement(true, null);
-                    this.setNextStatement(true, null);
-                    this.setColour(COR_BLOCO_SE);
-                    this.setTooltip(`Executa os blocos internos apenas se ${termos.atual} tiver, nessa coluna, um valor entre os dois digitados (limites inclusos)`);
+                    this.setOutput(true, "Boolean");
+                    this.setColour(COR_BLOCO_NUMERICO);
+                    this.setTooltip(`Verdadeiro quando o valor de ${termos.atual} na coluna escolhida está entre os dois números digitados (limites inclusos)`);
                 }
             };
 
-            // Valor numérico do país na coluna do workspace. Valores ausentes
-            // (null, ex.: IDH do Vaticano) viram NaN, que é falso em toda
-            // comparação; sem isso null < 5 seria verdadeiro (null vira 0)
-            const valorNumerico = (coluna) => `Number(paisAtual[${coluna}] ?? NaN)`;
-
-            Blockly.JavaScript['se_igual'] = function(block) {
-                const coluna = JSON.stringify(colunaAtual());
-                const valor = Number(block.getFieldValue('VALOR'));
-                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
-                return `if (${valorNumerico(coluna)} === ${valor}) {\n${corpo}}\n`;
-            };
-
-            Blockly.JavaScript['se_maior'] = function(block) {
-                const coluna = JSON.stringify(colunaAtual());
-                const valor = Number(block.getFieldValue('VALOR'));
-                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
-                return `if (${valorNumerico(coluna)} > ${valor}) {\n${corpo}}\n`;
-            };
-
-            Blockly.JavaScript['se_menor'] = function(block) {
-                const coluna = JSON.stringify(colunaAtual());
-                const valor = Number(block.getFieldValue('VALOR'));
-                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
-                return `if (${valorNumerico(coluna)} < ${valor}) {\n${corpo}}\n`;
-            };
-
-            // Funciona mesmo se o aluno digitar os limites na ordem inversa
-            Blockly.JavaScript['se_entre'] = function(block) {
-                const coluna = JSON.stringify(colunaAtual());
+            // Funciona mesmo se o aluno digitar os limites na ordem inversa.
+            // Valores ausentes viram NaN e ficam de fora.
+            Blockly.JavaScript['condicao_entre'] = function(block) {
+                const coluna = JSON.stringify(block.getFieldValue('COLUNA'));
                 const v1 = Number(block.getFieldValue('VALOR1'));
                 const v2 = Number(block.getFieldValue('VALOR2'));
-                const min = Math.min(v1, v2), max = Math.max(v1, v2);
-                const corpo = Blockly.JavaScript.statementToCode(block, 'DO');
-                const v = valorNumerico(coluna);
-                return `if (${v} >= ${min} && ${v} <= ${max}) {\n${corpo}}\n`;
+                const v = `Number(paisAtual[${coluna}] ?? NaN)`;
+                return [`(${v} >= ${Math.min(v1, v2)} && ${v} <= ${Math.max(v1, v2)})`, ORDEM_ATOMICA];
             };
 
             // Criar workspace
             this.criarWorkspace();
         },
-        // Biblioteca de blocos da coluna: sempre o "pintar", mais os "se"
-        // do tipo da coluna (igualdade para texto, comparações para número)
-        toolboxPara(coluna) {
-            const blocosSe = this.colunaNumerica(coluna)
-                ? ['se_maior', 'se_menor', 'se_entre', 'se_igual']
-                : ['se_atributo'];
-            return `<xml>` +
-                ['pintar', ...blocosSe].map(t => `<block type="${t}"></block>`).join('') +
-                `</xml>`;
+        // Biblioteca de blocos, em categorias (uma linha de abas acima do
+        // workspace; ao clicar, os blocos da categoria aparecem logo
+        // abaixo). "Geral" vem primeiro, com o "se" e o "pintar"; depois
+        // as condições que encaixam no "se": "Categórico" (colunas de
+        // texto) e "Numérico" (colunas numéricas).
+        toolbox() {
+            const blocos = (tipos) => tipos.map(type => ({ kind: 'block', type }));
+            return {
+                kind: 'categoryToolbox',
+                contents: [
+                    { kind: 'category', name: 'Geral', colour: COR_BLOCO_GERAL, contents: blocos(['se', 'pintar']) },
+                    { kind: 'category', name: 'Categórico', colour: COR_BLOCO_CONDICAO, contents: blocos(['condicao_texto', 'condicao_texto_diferente']) },
+                    { kind: 'category', name: 'Numérico', colour: COR_BLOCO_NUMERICO, contents: blocos(['condicao_numero', 'condicao_entre']) }
+                ]
+            };
         },
         criarWorkspace() {
             // Criar workspace
@@ -421,12 +422,12 @@ export default {
             // interno do Blockly, e a verificacao de conexao falha com
             // "Blocks not on same workspace" (blocos nao encaixam).
             this.workspace = markRaw(Blockly.inject('blocklyDiv', {
-                toolbox: this.toolboxPara(this.colunaAtual),
+                toolbox: this.toolbox(),
                 // Imagens dos controles (zoom, centralizar, lixeira). O
                 // padrão do Blockly (blockly-demo.appspot.com) saiu do ar;
                 // usa as do mesmo pacote carregado no index.html
                 media: 'https://unpkg.com/blockly@10/media/',
-                // Biblioteca de blocos no topo, com os blocos lado a lado
+                // Biblioteca de blocos no topo: categorias lado a lado
                 horizontalLayout: true,
                 toolboxPosition: 'start',
                 zoom: {
@@ -472,31 +473,33 @@ export default {
             `;
             Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(blocosIniciais), this.workspace);
         },
-        // Troca o workspace em exibição: guarda os blocos da coluna anterior
-        // e mostra os da nova (ou um workspace novo, na primeira vez).
-        // É um único Blockly.inject; o que muda é o conteúdo e a biblioteca.
-        // (O App reseta o mapa ao trocar a coluna, parando a execução.)
-        trocarWorkspace(nova, anterior) {
-            if (anterior) this.guardarEstado(anterior);
-            this.carregarColuna(nova);
+        // Estado do workspace (JSON do Blockly), para o arquivo do projeto.
+        // null se o aluno não montou nada além do "para cada país".
+        exportarWorkspace() {
+            if (!this.workspace) return null;
+            const estado = Blockly.serialization.workspaces.save(this.workspace);
+            const temBlocos = (estado.blocks?.blocks || []).some(b => b.type !== 'iniciar_programa' || b.inputs);
+            return temBlocos ? estado : null;
         },
-        // Guarda os blocos em exibição como o estado da coluna
-        guardarEstado(coluna) {
-            this.estados[coluna] = Blockly.serialization.workspaces.save(this.workspace);
+        // Substitui os blocos pelos do arquivo (null: workspace novo). Lança
+        // erro se o estado não puder ser carregado (arquivo de outra
+        // versão, por exemplo), deixando os blocos como estavam.
+        importarWorkspace(estado) {
+            const anterior = Blockly.serialization.workspaces.save(this.workspace);
+            try {
+                this.carregarEstado(estado);
+            } catch (error) {
+                this.carregarEstado(anterior);
+                throw error;
+            }
         },
-        // Mostra no workspace o estado guardado da coluna (ou um workspace
-        // novo) e a biblioteca de blocos do tipo dela
-        carregarColuna(coluna) {
-            // Antes de criar qualquer bloco: os "se" leem a coluna ao nascer
-            this.colunaAtual = coluna;
-            this.workspace.updateToolbox(this.toolboxPara(coluna));
-
+        carregarEstado(estado) {
             // Sem eventos: a troca não deve entrar no histórico de desfazer
             Blockly.Events.disable();
             try {
                 this.workspace.clear();
-                if (this.estados[coluna]) {
-                    Blockly.serialization.workspaces.load(this.estados[coluna], this.workspace);
+                if (estado) {
+                    Blockly.serialization.workspaces.load(estado, this.workspace);
                 } else {
                     this.carregarBlocosIniciais();
                 }
@@ -505,35 +508,6 @@ export default {
             }
             this.workspace.clearUndo();
             Blockly.svgResize(this.workspace);
-        },
-        // Estado de todas as colunas (inclusive a em exibição), para o
-        // arquivo do projeto. Só entram colunas onde o aluno montou algo
-        // além do "para cada país".
-        exportarWorkspaces() {
-            if (!this.workspace) return {};
-            this.guardarEstado(this.colunaAtual);
-            const comBlocos = {};
-            for (const [coluna, estado] of Object.entries(this.estados)) {
-                if ((estado.blocks?.blocks || []).some(b => b.type !== 'iniciar_programa' || b.inputs)) {
-                    comBlocos[coluna] = estado;
-                }
-            }
-            return comBlocos;
-        },
-        // Substitui os workspaces de todas as colunas pelos do arquivo e
-        // recarrega a coluna em exibição. Lança erro se algum estado não
-        // puder ser carregado (arquivo de outra versão, por exemplo).
-        importarWorkspaces(workspaces) {
-            const anteriores = this.estados;
-            this.estados = { ...workspaces };
-            try {
-                this.carregarColuna(this.coluna);
-            } catch (error) {
-                // Volta ao que estava, para não deixar o workspace vazio
-                this.estados = anteriores;
-                this.carregarColuna(this.coluna);
-                throw error;
-            }
         },
         // Botão "Abrir projeto": lê o .json escolhido e repassa ao App
         async escolherArquivo(event) {
@@ -550,45 +524,53 @@ export default {
             }
             this.$emit('abrir-projeto', projeto);
         },
+        // Condição encaixada num bloco "se", como {rotulo, detalhe,
+        // coluna}: o rótulo aparece na legenda e o detalhe (com o nome da
+        // coluna) no title. null se o "se" está sem condição.
+        descreverCondicao(se) {
+            const cond = se.getInputTargetBlock('COND');
+            if (!cond) return null;
+            const coluna = cond.getFieldValue('COLUNA');
+            const nome = this.rotuloColuna(coluna);
+            if (cond.type === 'condicao_texto') {
+                // O valor sozinho já identifica (ex.: "Sul")
+                const valor = cond.getFieldValue('VALOR');
+                return { rotulo: valor, detalhe: `${nome} = ${valor}`, coluna };
+            }
+            if (cond.type === 'condicao_texto_diferente') {
+                const texto = `${nome} ≠ ${cond.getFieldValue('VALOR')}`;
+                return { rotulo: texto, detalhe: texto, coluna };
+            }
+            const br = (n) => String(n).replace('.', ',');
+            if (cond.type === 'condicao_entre') {
+                const v1 = Number(cond.getFieldValue('VALOR1'));
+                const v2 = Number(cond.getFieldValue('VALOR2'));
+                const texto = `${nome} entre ${br(Math.min(v1, v2))} e ${br(Math.max(v1, v2))}`;
+                return { rotulo: texto, detalhe: texto, coluna };
+            }
+            const op = OPERADORES.find(([, v]) => v === cond.getFieldValue('OP'))[0];
+            const texto = `${nome} ${op} ${br(cond.getFieldValue('VALOR'))}`;
+            return { rotulo: texto, detalhe: texto, coluna };
+        },
         // Legenda do mapa: um item por bloco "Pintar" que vai executar
-        // (dentro do "para cada país"), com a cor e os valores das condições
-        // "se" que o envolvem. Sem condição, o rótulo é "Todos os países".
-        // Devolve também a coluna do workspace (tooltip do mapa).
-        montarLegenda(workspace, coluna) {
+        // (dentro do "para cada país"), com a cor e as condições dos "se"
+        // que o envolvem. Sem condição, o rótulo é "Todos os países".
+        // Devolve também as colunas usadas nas condições (tooltip do mapa).
+        montarLegenda(workspace) {
             const itens = [];
             const vistos = new Set();
-            const nome = coluna ? this.rotuloColuna(coluna) : '';
+            const colunas = new Set();
 
             for (const bloco of workspace.getBlocksByType('pintar', true)) {
                 if (bloco.getRootBlock().type !== 'iniciar_programa') continue;
 
-                // Cada condição vira {rotulo, detalhe}: o rótulo aparece na
-                // legenda e o detalhe (com o nome da coluna) no title
                 const condicoes = [];
                 for (let pai = bloco.getSurroundParent(); pai; pai = pai.getSurroundParent()) {
-                    let comparacao = null;
-                    if (pai.type === 'se_atributo') {
-                        comparacao = `= ${pai.getFieldValue('VALOR')}`;
-                    } else if (pai.type === 'se_igual') {
-                        comparacao = `= ${pai.getFieldValue('VALOR')}`;
-                    } else if (pai.type === 'se_maior') {
-                        comparacao = `> ${pai.getFieldValue('VALOR')}`;
-                    } else if (pai.type === 'se_menor') {
-                        comparacao = `< ${pai.getFieldValue('VALOR')}`;
-                    } else if (pai.type === 'se_entre') {
-                        const v1 = Number(pai.getFieldValue('VALOR1'));
-                        const v2 = Number(pai.getFieldValue('VALOR2'));
-                        comparacao = `entre ${Math.min(v1, v2)} e ${Math.max(v1, v2)}`;
-                    }
-                    if (!comparacao) continue;
-                    condicoes.unshift({
-                        // Para "=", o valor sozinho já identifica (ex.: "Sul");
-                        // nas comparações numéricas precisa do nome da coluna
-                        rotulo: pai.type === 'se_atributo'
-                            ? pai.getFieldValue('VALOR')
-                            : `${nome} ${comparacao}`,
-                        detalhe: `${nome} ${comparacao}`
-                    });
+                    if (pai.type !== 'se') continue;
+                    const condicao = this.descreverCondicao(pai);
+                    if (!condicao) continue;
+                    condicoes.unshift(condicao);
+                    colunas.add(condicao.coluna);
                 }
 
                 const cor = bloco.getFieldValue('COR');
@@ -602,42 +584,16 @@ export default {
                 vistos.add(chave);
                 itens.push({ cor, rotulo, detalhe });
             }
-            return { itens, colunas: coluna ? [coluna] : [] };
+            return { itens, colunas: [...colunas] };
         },
-        // Programa de uma coluna, pronto para o MapaPanel rodar:
-        // { codigo, legenda, colunas } ou null se a coluna não tem blocos
-        // dentro do "para cada país". Para a coluna em exibição usa o
-        // workspace da tela; para as outras (comparação de mapas) carrega o
-        // estado guardado num workspace sem tela (headless) só para gerar.
-        programaDaColuna(coluna) {
+        // Programa pronto para o MapaPanel rodar: { codigo, legenda,
+        // colunas } ou null se não há blocos dentro do "para cada país"
+        programa() {
             if (!this.workspace || !Blockly.JavaScript) return null;
-            if (coluna === this.colunaAtual) return this.programaDoWorkspace(this.workspace, coluna);
-
-            this.guardarEstado(this.colunaAtual);
-            const estado = this.estados[coluna];
-            if (!estado) return null;
-
-            // Os blocos "se" leem colunaAtual ao nascer (dropdown de
-            // valores) e os geradores ao gerar: aponta para a coluna
-            // pedida só enquanto dura a geração
-            const emExibicao = this.colunaAtual;
-            this.colunaAtual = coluna;
-            const headless = new Blockly.Workspace();
-            Blockly.Events.disable();
-            try {
-                Blockly.serialization.workspaces.load(estado, headless);
-                return this.programaDoWorkspace(headless, coluna);
-            } finally {
-                Blockly.Events.enable();
-                headless.dispose();
-                this.colunaAtual = emExibicao;
-            }
-        },
-        programaDoWorkspace(workspace, coluna) {
-            const codigo = Blockly.JavaScript.workspaceToCode(workspace);
+            const codigo = Blockly.JavaScript.workspaceToCode(this.workspace);
             if (!codigo.trim()) return null;
-            console.log(`📝 Código (${coluna}):`, codigo);
-            const legenda = this.montarLegenda(workspace, coluna);
+            console.log('📝 Código:', codigo);
+            const legenda = this.montarLegenda(this.workspace);
             return { codigo, legenda: legenda.itens, colunas: legenda.colunas };
         }
     }

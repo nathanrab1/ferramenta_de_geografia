@@ -24,9 +24,7 @@
         <!-- Sem continente na URL: tela inicial de escolha -->
         <tela-inicial v-if="!continente"></tela-inicial>
         <template v-else-if="!loading">
-            <!-- v-show (e não v-if): na comparação os painéis só ficam
-                 escondidos, para o BlocklyPanel não perder os blocos -->
-            <div class="area-trabalho" v-show="!comparando">
+            <div class="area-trabalho">
                 <dados-panel :paises="paisesOrdenados" v-model:coluna="colunaSelecionada" v-model:ordenacao="ordenacaoAtual" :pais-atual="paisEmExecucao" :pais-selecionado="paisSelecionado" :termos="termos" :rotulos-colunas="rotulosColunas" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="adicionarColuna" @remover-coluna="removerColuna" @selecionar-pais="selecionarPais" :style="{ width: panelWidths[0] + 'px' }" @largura="ajustarPainelDados">
                     <!-- Sala de aula: respostas do formulário -->
                     <template v-if="sala" #acoes>
@@ -38,12 +36,11 @@
                     </template>
                 </dados-panel>
                 <div class="resizer" @pointerdown="startResize(0, $event)"></div>
-                <blockly-panel ref="blockly" :paises="paisesOrdenados" :coluna="colunaSelecionada" :continente="continente" :style="{ width: panelWidths[1] + 'px' }" @baixar-projeto="baixarProjeto" @abrir-projeto="abrirProjeto" @trocar-continente="trocarContinente"></blockly-panel>
+                <blockly-panel ref="blockly" :paises="paisesOrdenados" :continente="continente" :rotulos-colunas="rotulosColunas" :style="{ width: panelWidths[1] + 'px' }" @baixar-projeto="baixarProjeto" @abrir-projeto="abrirProjeto" @trocar-continente="trocarContinente"></blockly-panel>
                 <div class="resizer" @pointerdown="startResize(1, $event)"></div>
-                <mapa-panel ref="mapa" :paises="paises" :paises-iso-mapping="paisesISOMapping" :continente="continente" :coluna="colunaSelecionada" v-model:pais-selecionado="paisSelecionado" :obter-programa="() => programaDaColuna(colunaSelecionada)" mostrar-comparar @comparar="abrirComparacao" @pais-atual="paisEmExecucao = $event"></mapa-panel>
+                <mapa-panel ref="mapa" :paises="paises" :paises-iso-mapping="paisesISOMapping" :continente="continente" :coluna="colunaSelecionada" v-model:pais-selecionado="paisSelecionado" :obter-programa="programa" @pais-atual="paisEmExecucao = $event"></mapa-panel>
             </div>
             <sala-config v-if="configurandoSala" modal :sala="sala" :total="totalRespostas" :regioes="paises" @carregar="carregarPlanilha" @csv="carregarCsv" @update:pergunta="escolherPerguntaSala" @fechar="configurandoSala = false"></sala-config>
-            <comparar-panel v-if="comparando" :paises="paises" :paises-iso-mapping="paisesISOMapping" :continente="continente" :colunas="colunasComparaveis" :coluna-inicial="colunaSelecionada" :programa-da-coluna="programaDaColuna" @voltar="fecharComparacao"></comparar-panel>
         </template>
         <!-- Sala de aula ainda sem respostas: configuração em tela cheia -->
         <sala-config v-else-if="sala" :sala="sala" :total="totalRespostas" :regioes="paises" @carregar="carregarPlanilha" @csv="carregarCsv" @update:pergunta="escolherPerguntaSala" @fechar="comecarSala" @voltar="voltarAoInicio" @abrir-projeto="abrirProjetoNaConfiguracao"></sala-config>
@@ -399,7 +396,7 @@
             name: 'DadosPanel',
             // paises: já na ordem escolhida (o App ordena).
             // coluna: a coluna exibida na tabela. Fica no App (v-model)
-            // porque também define qual workspace o BlocklyPanel mostra.
+            // porque também define a ordem em que o laço percorre os países.
             // ordenacao: {por: 'País' | 'valor', direcao: 'asc' | 'desc'},
             // escolhida clicando nos cabeçalhos; também no App (v-model),
             // que lembra uma ordenação por coluna.
@@ -645,8 +642,11 @@
         // Identificação do arquivo de projeto (.json): formato e versão,
         // para recusar arquivos de outra origem ou de versões futuras.
         // Versão 2: passou a gravar o continente (a 1 era só a América).
+        // Versão 3: um único workspace (workspace), com o "se" de condição
+        // encaixável, no lugar de um por coluna (workspaces) com os "se"
+        // antigos; os blocos das versões 1 e 2 não abrem mais.
         const PROJETO_FORMATO = 'clic-regionalizacao';
-        const PROJETO_VERSAO = 2;
+        const PROJETO_VERSAO = 3;
         // Projeto de outro continente guardado enquanto a página recarrega
         // com o continente certo (veja abrirProjeto)
         const CHAVE_PROJETO_PENDENTE = 'clic-regionalizacao-projeto-pendente';
@@ -659,8 +659,6 @@
             // obterPrograma: função que devolve o programa a rodar no botão
             // "Executar" ({codigo, legenda, colunas, paises}, ou null se não
             // há blocos). Quem decide qual coluna é o pai (veja rodar).
-            // mostrarComparar: exibe o botão de comparar regionalizações
-            // (só no mapa principal; na comparação ele não faz sentido).
             // coluna: coluna em exibição na tabela, mostrada no tooltip.
             // paisSelecionado (v-model): país clicado na tabela; ganha um
             // contorno e um tooltip fixo. O zoom até ele é comandado pelo
@@ -671,13 +669,12 @@
                 paisesIsoMapping: Object,
                 continente: Object,
                 obterPrograma: Function,
-                mostrarComparar: Boolean,
                 coluna: String,
                 paisSelecionado: String
             },
             // pais-atual: nome do país que o laço está visitando (null ao
             // terminar ou parar), para a tabela destacar a linha dele
-            emits: ['comparar', 'pais-atual', 'update:paisSelecionado'],
+            emits: ['pais-atual', 'update:paisSelecionado'],
             data() {
                 return {
                     svgContent: '',
@@ -761,7 +758,6 @@
                             <span>🐇</span>
                             <span class="velocidade-valor">{{ intervaloMs }} ms</span>
                         </label>
-                        <button v-if="mostrarComparar" class="btn-contorno btn-comparar" @click="$emit('comparar')" title="Abre dois mapas lado a lado para comparar regionalizações">⚖️ Comparar</button>
                     </div>
                     <div class="mapa-area" ref="area">
                         <div
@@ -1420,63 +1416,6 @@
             }
         };
 
-        // Componente: CompararPanel. Tela cheia com dois mapas lado a
-        // lado, cada um com um seletor de regionalização (coluna) e os
-        // próprios botões de executar/parar/velocidade, para o aluno
-        // comparar duas regionalizações. Os blocos ficam escondidos (não
-        // dá para editar aqui); "Voltar" retorna aos painéis.
-        const CompararPanel = {
-            name: 'CompararPanel',
-            components: { MapaPanel },
-            // colunas: as que têm programa montado (opções dos seletores).
-            // colunaInicial: a coluna em exibição ao abrir, vai no mapa
-            // da esquerda. programaDaColuna: função do App que gera o
-            // programa de uma coluna (blocos + ordem da tabela dela).
-            props: ['paises', 'paisesIsoMapping', 'continente', 'colunas', 'colunaInicial', 'programaDaColuna'],
-            emits: ['voltar'],
-            data() {
-                const esquerda = this.colunas.includes(this.colunaInicial) ? this.colunaInicial : this.colunas[0];
-                const direita = this.colunas.find(c => c !== esquerda) || esquerda;
-                return { lados: [{ coluna: esquerda }, { coluna: direita }] };
-            },
-            computed: {
-                // "da" ou "do" antes do nome ("da Europa", "do Brasil")
-                preposicao() {
-                    return doNome(this.continente).split(' ')[0];
-                }
-            },
-            created() {
-                // Instâncias dos MapaPanel por lado (função ref no
-                // template). Fora do data(): não precisa ser reativo
-                this.mapas = [];
-            },
-            template: `
-                <div class="comparar-panel">
-                    <div class="painel-cabecalho comparar-cabecalho">
-                        <button class="btn-contorno" @click="$emit('voltar')" title="Volta aos blocos">← Voltar aos blocos</button>
-                        <span class="comparar-titulo">Comparar regionalizações {{ preposicao }} <strong>{{ continente.nome }}</strong></span>
-                    </div>
-                    <div class="comparar-mapas">
-                        <div class="comparar-lado" v-for="(lado, i) in lados" :key="i">
-                            <div class="painel-cabecalho coluna-seletor">
-                                <label :for="'comparar-coluna-' + i">Regionalização por:</label>
-                                <select :id="'comparar-coluna-' + i" v-model="lado.coluna" @change="mapas[i].resetarMapa()">
-                                    <option v-for="c in colunas" :key="c" :value="c">{{ c }}</option>
-                                </select>
-                            </div>
-                            <mapa-panel
-                                :ref="el => mapas[i] = el"
-                                :paises="paises"
-                                :paises-iso-mapping="paisesIsoMapping"
-                                :continente="continente"
-                                :obter-programa="() => programaDaColuna(lado.coluna)"
-                            ></mapa-panel>
-                        </div>
-                    </div>
-                </div>
-            `
-        };
-
         // App principal
         const app = createApp({
             components: {
@@ -1484,7 +1423,6 @@
                 DadosPanel,
                 BlocklyPanel,
                 MapaPanel,
-                CompararPanel,
                 SalaConfig
             },
             data() {
@@ -1517,20 +1455,13 @@
                     colunasCalculadas: [],
                     paisesISOMapping: {},
                     loading: true,
-                    // Coluna da tabela em exibição. Cada coluna tem o seu
-                    // próprio workspace no BlocklyPanel (uma regionalização
-                    // por coluna)
+                    // Coluna da tabela em exibição: a ordem da tabela é a
+                    // ordem em que o laço percorre os países
                     // (na sala, definida ao ler as respostas)
                     colunaSelecionada: continente ? continente.colunaInicial || null : null,
-                    // Ordenação da tabela, lembrada por coluna (faz parte da
-                    // regionalização daquela coluna, como o workspace).
+                    // Ordenação da tabela, lembrada por coluna.
                     // Colunas ausentes usam ORDENACAO_PADRAO.
                     ordenacoes: {},
-                    // Comparação de regionalizações (CompararPanel) no
-                    // lugar dos painéis; colunasComparaveis: as colunas com
-                    // programa montado, lidas do BlocklyPanel ao abrir
-                    comparando: false,
-                    colunasComparaveis: [],
                     // País que o laço do mapa principal está visitando
                     // (destaque na tabela); null fora da execução
                     paisEmExecucao: null,
@@ -1580,9 +1511,9 @@
                 }
             },
             watch: {
-                // Ao trocar a coluna, o mapa mostrava a regionalização de
-                // outro workspace: volta ao cinza (e para a execução) até o
-                // aluno executar o programa da nova coluna
+                // Ao trocar a coluna, muda a ordem em que o laço percorre
+                // os países: o mapa volta ao cinza (e para a execução) até
+                // o aluno executar de novo
                 colunaSelecionada() {
                     if (this.$refs.mapa) this.$refs.mapa.resetarMapa();
                 }
@@ -1739,14 +1670,14 @@
                 voltarAoInicio() {
                     location.href = location.pathname;
                 },
-                // Há blocos montados em alguma coluna (trabalho a perder)?
+                // Há blocos montados (trabalho a perder)?
                 temBlocos() {
                     const blockly = this.$refs.blockly;
-                    return !!blockly && Object.keys(blockly.exportarWorkspaces()).length > 0;
+                    return !!blockly && !!blockly.exportarWorkspace();
                 },
-                // Botão "Baixar projeto": salva em um .json os blocos de
-                // todas as colunas, a ordenação de cada uma e a coluna em
-                // exibição, para abrir depois (ou em outro computador)
+                // Botão "Baixar projeto": salva em um .json os blocos, a
+                // ordenação de cada coluna e a coluna em exibição, para
+                // abrir depois (ou em outro computador)
                 baixarProjeto() {
                     const projeto = {
                         formato: PROJETO_FORMATO,
@@ -1756,7 +1687,7 @@
                         colunaSelecionada: this.colunaSelecionada,
                         ordenacoes: this.ordenacoes,
                         colunasCalculadas: this.colunasCalculadas,
-                        workspaces: this.$refs.blockly.exportarWorkspaces()
+                        workspace: this.$refs.blockly.exportarWorkspace()
                     };
                     // Sala de aula: as respostas vão junto (o projeto abre
                     // sem internet) e o link, para atualizar depois
@@ -1806,7 +1737,13 @@
                         location.href = urlDoContinente(outro);
                         return;
                     }
-                    if (temBlocos && !confirm('Abrir o projeto vai substituir os blocos atuais de todas as colunas. Continuar?')) {
+                    // Versões 1 e 2: blocos de antes do "se" de condição
+                    // encaixável, que não abrem mais; o resto do projeto sim
+                    const blocosAntigos = projeto.versao < 3 && Object.keys(projeto.workspaces || {}).length > 0;
+                    if (blocosAntigos && !confirm('Este projeto foi salvo com os blocos antigos de "se", que não existem mais: os blocos dele não serão abertos, só as colunas e as ordenações. Continuar?')) {
+                        return;
+                    }
+                    if (temBlocos && !confirm('Abrir o projeto vai substituir os blocos atuais. Continuar?')) {
                         return;
                     }
                     // Sala de aula: as respostas guardadas no projeto
@@ -1821,22 +1758,19 @@
 
                     // Colunas que não existem mais nos dados são ignoradas
                     const colunas = Object.keys(this.paises[0] || {});
-                    const workspaces = Object.fromEntries(
-                        Object.entries(projeto.workspaces || {}).filter(([c]) => colunas.includes(c))
-                    );
                     this.ordenacoes = Object.fromEntries(
                         Object.entries(projeto.ordenacoes || {}).filter(([c]) => colunas.includes(c))
                     );
                     if (colunas.includes(projeto.colunaSelecionada)) {
                         this.colunaSelecionada = projeto.colunaSelecionada;
                     }
-                    // Espera o BlocklyPanel reagir à troca de coluna (se
-                    // houve) antes de trocar os workspaces, senão a troca
-                    // gravaria os blocos antigos por cima dos importados
+                    // Espera os dados novos (sala, colunas calculadas)
+                    // chegarem ao BlocklyPanel: os menus das condições
+                    // são validados contra eles ao carregar os blocos
                     await this.$nextTick();
                     this.$refs.mapa.resetarMapa();
                     try {
-                        this.$refs.blockly.importarWorkspaces(workspaces);
+                        this.$refs.blockly.importarWorkspace(projeto.workspace || null);
                     } catch (error) {
                         console.error('❌ Erro ao abrir projeto:', error);
                         alert('Não foi possível carregar os blocos deste projeto: ' + error.message);
@@ -1904,36 +1838,13 @@
                         this.$refs.mapa.focarPais(nome);
                     }
                 },
-                // Programa de uma coluna para um MapaPanel rodar: os blocos
-                // dela (BlocklyPanel) mais os países na ordem da tabela
-                // daquela coluna. null se a coluna não tem blocos.
-                programaDaColuna(coluna) {
+                // Programa para o mapa rodar: os blocos (BlocklyPanel) mais
+                // os países na ordem da tabela. null se não há blocos.
+                programa() {
                     const blockly = this.$refs.blockly;
-                    const programa = blockly ? blockly.programaDaColuna(coluna) : null;
+                    const programa = blockly ? blockly.programa() : null;
                     if (!programa) return null;
-                    const ordenacao = this.ordenacoes[coluna] || ORDENACAO_PADRAO;
-                    return { ...programa, paises: ordenarPaises(this.paises, coluna, ordenacao) };
-                },
-                // Botão "Comparar" do mapa: abre os dois mapas lado a lado.
-                // Só entram no seletor as colunas com programa montado, na
-                // ordem das colunas da tabela
-                abrirComparacao() {
-                    const comBlocos = Object.keys(this.$refs.blockly.exportarWorkspaces());
-                    const colunas = Object.keys(this.paises[0] || {}).filter(c => comBlocos.includes(c));
-                    if (colunas.length < 2) {
-                        alert('Para comparar, monte a regionalização de pelo menos duas colunas.');
-                        return;
-                    }
-                    this.colunasComparaveis = colunas;
-                    this.comparando = true;
-                },
-                fecharComparacao() {
-                    this.comparando = false;
-                    // O workspace ficou escondido (display: none) e precisa
-                    // se remedir ao reaparecer
-                    if (window.resizeBlockly) {
-                        this.$nextTick(() => window.resizeBlockly());
-                    }
+                    return { ...programa, paises: this.paisesOrdenados };
                 },
                 // Painel de dados sempre do tamanho da tabela (coluna atual)
                 ajustarPainelDados(largura) {

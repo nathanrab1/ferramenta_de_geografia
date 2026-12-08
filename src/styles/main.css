@@ -323,26 +323,10 @@ body {
     flex-direction: column;
 }
 
-/* Cabeçalho do painel: botão de voltar aos continentes, coluna do
-   workspace em exibição e botões de baixar/abrir projeto à direita
-   (estilo comum em .painel-cabecalho) */
+/* Cabeçalho do painel: botão de voltar aos continentes e botões de
+   baixar/abrir projeto à direita (estilo comum em .painel-cabecalho) */
 .btn-continentes {
     flex-shrink: 0;
-}
-
-.blockly-titulo-texto {
-    flex: 1;
-    /* Largura mínima para o texto: quando não cabe, os botões de projeto
-       descem para a linha de baixo (flex-wrap) em vez de o texto sumir */
-    min-width: 12em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-secondary);
-}
-
-.blockly-titulo-texto strong {
-    color: var(--color-primary-blue);
 }
 
 .projeto-botoes {
@@ -355,6 +339,30 @@ body {
     flex: 1;
     width: 100%;
     position: relative;
+}
+
+/* Categorias da biblioteca de blocos (abas no topo do workspace): a
+   faixa colorida à esquerda é a cor da categoria (definida no toolbox) */
+.blockly-workspace .blocklyToolboxDiv[layout="h"] {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.blockly-workspace .blocklyToolboxDiv[layout="h"] .blocklyTreeRow {
+    height: auto;
+    padding: 6px 14px 6px 10px;
+    margin-right: 6px;
+    border-radius: 4px;
+}
+
+/* Texto sempre preto, inclusive na aba selecionada (o Blockly a deixa
+   branca sobre a cor da categoria) */
+.blockly-workspace .blocklyTreeLabel,
+.blockly-workspace .blocklyTreeSelected .blocklyTreeLabel {
+    color: #000;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
 }
 
 /* Seletor de cor do bloco "Pintar" (FieldColour): células maiores que
@@ -482,11 +490,6 @@ body {
     /* fundo branco fixo: cor fixa (veja .mapa-legenda) */
     color: var(--color-neutral-black);
     text-align: right;
-}
-
-/* Botão de comparar regionalizações, à direita dos botões do mapa */
-.btn-comparar {
-    margin-left: auto;
 }
 
 /* Area do mapa: referencia (position: relative) para o tooltip e a legenda,
@@ -701,65 +704,6 @@ body {
 .mapa-container[style*="cursor: grabbing"] .mapa-svg path,
 .mapa-container[style*="cursor: grabbing"] .mapa-svg g {
     cursor: grabbing !important;
-}
-
-/* Comparação de regionalizações: tela cheia com dois mapas lado a lado.
-   Cada lado tem o seletor de coluna em cima e um MapaPanel completo
-   (botões, mapa, legenda) embaixo, ocupando o resto da altura. */
-.comparar-panel {
-    width: 100vw;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    background-color: var(--color-neutral-white);
-}
-
-.comparar-titulo {
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.comparar-titulo strong {
-    color: var(--color-primary-blue);
-}
-
-.comparar-mapas {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-}
-
-.comparar-lado {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-}
-
-.comparar-lado + .comparar-lado {
-    border-left: 2px solid var(--color-primary-blue);
-}
-
-/* Dentro do lado, o mapa preenche o que sobra (e não 100vh como .panel) */
-.comparar-lado .mapa-panel {
-    height: auto;
-    flex: 1;
-    min-height: 0;
-}
-
-/* Telas estreitas (tablet em pé): um mapa embaixo do outro */
-@media (max-width: 700px) {
-    .comparar-mapas {
-        flex-direction: column;
-    }
-
-    .comparar-lado + .comparar-lado {
-        border-left: none;
-        border-top: 2px solid var(--color-primary-blue);
-    }
 }
 
 /* Tela inicial: escolha do continente. Ocupa a janela toda (o #app é
