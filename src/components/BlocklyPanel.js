@@ -28,6 +28,9 @@ const ORDEM_NENHUMA = 99;
 // Operadores do bloco de condição numérica: [texto no bloco, valor]
 const OPERADORES = [['>', '>'], ['<', '<'], ['=', '='], ['≠', '!=']];
 
+// Quantos modelos (regionalizações guardadas lado a lado) há no painel
+const TOTAL_MODELOS = 3;
+
 let temaClicCache = null;
 function temaClic() {
     if (!temaClicCache) {
@@ -59,29 +62,45 @@ export default {
     // à tela inicial (mostra o continente atual).
     // rotulosColunas: coluna -> nome mostrado, quando difere do nome da
     // coluna (como no seletor da tabela).
-    // Há um único workspace (um único programa), qualquer que seja a
-    // coluna em exibição na tabela: cada condição escolhe a sua coluna.
+    // Há três modelos (botões acima das categorias), cada um com o seu
+    // programa, para guardar regionalizações diferentes. O workspace do
+    // Blockly é um só e mostra o modelo escolhido; os blocos dos outros
+    // ficam em estados. Nenhum depende da coluna em exibição na tabela:
+    // cada condição escolhe a sua coluna.
     props: ['paises', 'continente', 'rotulosColunas'],
     // baixar-projeto / abrir-projeto: os botões ficam aqui, mas quem monta
     // e aplica o arquivo é o App (que também guarda a ordenação e a coluna).
     // trocar-continente: botão de voltar à tela inicial (o App decide).
-    emits: ['baixar-projeto', 'abrir-projeto', 'trocar-continente'],
+    // trocar-modelo: outro modelo entrou em exibição (o App limpa o mapa).
+    emits: ['baixar-projeto', 'abrir-projeto', 'trocar-continente', 'trocar-modelo'],
     data() {
         return {
             // markRaw ao atribuir: o workspace do Blockly NAO pode virar
             // um Proxy reativo do Vue (veja criarWorkspace)
-            workspace: null
+            workspace: null,
+            // Modelo em exibição (índice, a partir de 0)
+            modelo: 0,
+            totalModelos: TOTAL_MODELOS
         };
+    },
+    created() {
+        // Blocos de cada modelo (JSON do Blockly; null: vazio). O do modelo
+        // em exibição só é atualizado ao guardar (guardarModelo). Fora do
+        // data(): não precisa ser reativo
+        this.estados = Array(TOTAL_MODELOS).fill(null);
     },
     template: `
         <div class="panel blockly-panel">
             <div class="painel-cabecalho blockly-titulo">
                 <button class="btn-contorno btn-continentes" @click="$emit('trocar-continente')" title="Voltar à escolha de continente">{{ continente.nome }}</button>
                 <span class="projeto-botoes">
-                    <button class="btn-contorno" @click="$emit('baixar-projeto')" title="Salva os blocos de todas as colunas em um arquivo .json">💾 Baixar projeto</button>
+                    <button class="btn-contorno" @click="$emit('baixar-projeto')" title="Salva os blocos dos três modelos em um arquivo .json">💾 Baixar projeto</button>
                     <button class="btn-contorno" @click="$refs.arquivo.click()" title="Carrega um arquivo .json salvo com o botão Baixar">📂 Abrir projeto</button>
                     <input type="file" accept=".json,application/json" ref="arquivo" hidden @change="escolherArquivo">
                 </span>
+            </div>
+            <div class="modelos" role="group" aria-label="Modelos de regionalização">
+                <button v-for="n in totalModelos" :key="n" class="btn-contorno" :class="{ ativo: modelo === n - 1 }" :aria-pressed="modelo === n - 1" @click="trocarModelo(n - 1)" :title="'Mostra os blocos do Modelo ' + n + ' (cada modelo guarda uma regionalização)'">Modelo {{ n }}</button>
             </div>
             <div id="blocklyDiv" class="blockly-workspace"></div>
         </div>
@@ -577,24 +596,66 @@ export default {
             `;
             Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(blocosIniciais), this.workspace);
         },
-        // Estado do workspace (JSON do Blockly), para o arquivo do projeto.
-        // null se o aluno não montou nada além do "para cada país".
-        exportarWorkspace() {
-            if (!this.workspace) return null;
-            const estado = Blockly.serialization.workspaces.save(this.workspace);
-            const temBlocos = (estado.blocks?.blocks || []).some(b => b.type !== 'iniciar_programa' || b.inputs);
-            return temBlocos ? estado : null;
+        // Copia para estados os blocos do modelo em exibição
+        guardarModelo() {
+            if (!this.workspace) return;
+            this.estados[this.modelo] = Blockly.serialization.workspaces.save(this.workspace);
         },
-        // Substitui os blocos pelos do arquivo (null: workspace novo). Lança
-        // erro se o estado não puder ser carregado (arquivo de outra
-        // versão, por exemplo), deixando os blocos como estavam.
-        importarWorkspace(estado) {
-            const anterior = Blockly.serialization.workspaces.save(this.workspace);
+        // Botões "Modelo 1, 2, 3": guarda os blocos do modelo em exibição
+        // e mostra os do escolhido
+        trocarModelo(modelo) {
+            if (modelo === this.modelo || !this.workspace) return;
+            // Fecha menus e seletores abertos sobre um bloco que vai sair
+            Blockly.hideChaff();
+            this.guardarModelo();
+            this.modelo = modelo;
+            this.carregarEstado(this.estados[modelo]);
+            this.$emit('trocar-modelo', modelo);
+        },
+        // Blocos de cada modelo (JSON do Blockly), para o arquivo do
+        // projeto. null nos modelos em que o aluno não montou nada além do
+        // "para cada país".
+        exportarModelos() {
+            this.guardarModelo();
+            return this.estados.map(estado => {
+                const temBlocos = (estado?.blocks?.blocks || []).some(b => b.type !== 'iniciar_programa' || b.inputs);
+                return temBlocos ? estado : null;
+            });
+        },
+        // Substitui os blocos de todos os modelos pelos do arquivo (null:
+        // modelo vazio) e mostra o modelo pedido. Lança erro se algum não
+        // puder ser carregado (arquivo de outra versão, por exemplo),
+        // deixando tudo como estava.
+        importarModelos(estados, modelo = 0) {
+            const novos = Array.from({ length: TOTAL_MODELOS }, (_, i) => estados[i] || null);
+            // Confere antes todos os modelos, inclusive os que não vão
+            // aparecer agora
+            for (const estado of novos) {
+                if (estado) this.comWorkspaceOculto(estado, () => {});
+            }
+            this.guardarModelo();
+            const anterior = this.estados[this.modelo];
+            const escolhido = Number.isInteger(modelo) && modelo >= 0 && modelo < TOTAL_MODELOS ? modelo : 0;
             try {
-                this.carregarEstado(estado);
+                this.carregarEstado(novos[escolhido]);
             } catch (error) {
                 this.carregarEstado(anterior);
                 throw error;
+            }
+            this.estados = novos;
+            this.modelo = escolhido;
+        },
+        // Carrega um estado num workspace sem tela, só enquanto dura fn, e
+        // devolve o resultado dela
+        comWorkspaceOculto(estado, fn) {
+            const oculto = new Blockly.Workspace();
+            Blockly.Events.disable();
+            try {
+                Blockly.serialization.workspaces.load(estado, oculto);
+                return fn(oculto);
+            } finally {
+                oculto.dispose();
+                Blockly.Events.enable();
             }
         },
         carregarEstado(estado) {
@@ -699,14 +760,20 @@ export default {
             }
             return { itens, colunas: [...colunas] };
         },
-        // Programa pronto para o MapaPanel rodar: { codigo, legenda,
-        // colunas } ou null se não há blocos dentro do "para cada país"
-        programa() {
+        // Programa de um modelo (o em exibição, se não disser qual) pronto
+        // para o MapaPanel rodar: { codigo, legenda, colunas } ou null se
+        // não há blocos dentro do "para cada país"
+        programa(modelo = this.modelo) {
             if (!this.workspace || !Blockly.JavaScript) return null;
-            const codigo = Blockly.JavaScript.workspaceToCode(this.workspace);
+            if (modelo === this.modelo) return this.programaDoWorkspace(this.workspace);
+            const estado = this.estados[modelo];
+            return estado ? this.comWorkspaceOculto(estado, w => this.programaDoWorkspace(w)) : null;
+        },
+        programaDoWorkspace(workspace) {
+            const codigo = Blockly.JavaScript.workspaceToCode(workspace);
             if (!codigo.trim()) return null;
             console.log('📝 Código:', codigo);
-            const legenda = this.montarLegenda(this.workspace);
+            const legenda = this.montarLegenda(workspace);
             return { codigo, legenda: legenda.itens, colunas: legenda.colunas };
         }
     }

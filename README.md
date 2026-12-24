@@ -124,7 +124,12 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
   San Marino e Vaticano na Europa; Singapura e Timor-Leste na Ásia; os cinco insulares da África e
   os dez insulares da Oceania têm um círculo. Taiwan, a Caxemira, o Saara Ocidental e territórios
   fora da tabela ficam cinza.
-- **Um único workspace** (um programa só); cada condição escolhe a sua coluna.
+- **Três modelos** (botões "Modelo 1", "Modelo 2" e "Modelo 3", acima das categorias
+  de blocos): cada um guarda uma regionalização, com os seus próprios blocos. Trocar
+  de modelo limpa o mapa. Cada condição escolhe a sua coluna.
+- **Comparar** (botão ⚖️ no painel do mapa): dois mapas lado a lado, cada um com um
+  seletor de modelo e os próprios botões de executar. Precisa de pelo menos dois
+  modelos com blocos.
 - Tabela da esquerda com o nome do país e **duas colunas**: o menu (▾) no
   cabeçalho de cada uma escolhe qual coluna aparece ali (escolher a que está do
   outro lado troca as duas de lugar).
@@ -158,10 +163,10 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
 - Botão Parar / Resetar
 
 - Baixar/abrir projeto: botões no painel Blockly salvam em um `.json` os
-  blocos, as duas colunas da tabela, a ordenação e o continente, e
+  blocos dos três modelos, as duas colunas da tabela, a ordenação e o continente, e
   reabrem esse arquivo depois (ou em outro computador). Abrir um projeto de
   outro continente troca de continente antes de abrir. O formato está na
-  versão 4: projetos das versões 1 e 2 (um workspace por coluna, com os "se"
+  versão 5: os das versões 3 e 4 (um workspace só) abrem no Modelo 1; projetos das versões 1 e 2 (um workspace por coluna, com os "se"
   antigos) abrem sem os blocos; os das versões 1 a 3 abrem com a coluna que
   estava em exibição como a primeira da tabela, com a ordenação dela.
 

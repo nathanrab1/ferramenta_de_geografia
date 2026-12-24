@@ -368,6 +368,28 @@ body {
     margin-left: auto;
 }
 
+/* Botões "Modelo 1, 2, 3", acima das categorias de blocos: dividem a
+   largura do painel; o do modelo em exibição fica preenchido */
+.modelos {
+    flex-shrink: 0;
+    display: flex;
+    gap: 8px;
+    padding: 8px 16px;
+    background-color: var(--color-neutral-white);
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.modelos .btn-contorno {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 14px;
+}
+
+.modelos .btn-contorno.ativo {
+    background-color: var(--color-primary-blue);
+    color: var(--text-light);
+}
+
 .blockly-workspace {
     flex: 1;
     width: 100%;
@@ -586,6 +608,11 @@ body {
     text-align: right;
 }
 
+/* Botão de comparar regionalizações, à direita dos botões do mapa */
+.btn-comparar {
+    margin-left: auto;
+}
+
 /* Area do mapa: referencia (position: relative) para o tooltip e a legenda,
    que ficam sobre o mapa e nao sobre a barra de botoes. */
 .mapa-area {
@@ -657,6 +684,15 @@ body {
     stroke: none !important;
     transition: none;
     filter: none;
+}
+
+/* Na máscara, cada país recebe um contorno preto um pouco mais largo que
+   a fronteira (--traco, a espessura das bordas): o preto tira o padrão de
+   cima das fronteiras, que continuam brancas e contínuas */
+.mapa-svg .camada-padroes .mascara-padrao * {
+    stroke: #000 !important;
+    stroke-width: calc(var(--traco, 1) * 1.5) !important;
+    stroke-linejoin: round;
 }
 
 /* Tooltip do pais sob o mouse (nome + atributos usados na visualizacao).
@@ -811,6 +847,65 @@ body {
 .mapa-container[style*="cursor: grabbing"] .mapa-svg path,
 .mapa-container[style*="cursor: grabbing"] .mapa-svg g {
     cursor: grabbing !important;
+}
+
+/* Comparação de regionalizações: tela cheia com dois mapas lado a lado.
+   Cada lado tem o seletor de modelo em cima e um MapaPanel completo
+   (botões, mapa, legenda) embaixo, ocupando o resto da altura. */
+.comparar-panel {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-neutral-white);
+}
+
+.comparar-titulo {
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.comparar-titulo strong {
+    color: var(--color-primary-blue);
+}
+
+.comparar-mapas {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.comparar-lado {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.comparar-lado + .comparar-lado {
+    border-left: 2px solid var(--color-primary-blue);
+}
+
+/* Dentro do lado, o mapa preenche o que sobra (e não 100vh como .panel) */
+.comparar-lado .mapa-panel {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Telas estreitas (tablet em pé): um mapa embaixo do outro */
+@media (max-width: 700px) {
+    .comparar-mapas {
+        flex-direction: column;
+    }
+
+    .comparar-lado + .comparar-lado {
+        border-left: none;
+        border-top: 2px solid var(--color-primary-blue);
+    }
 }
 
 /* Tela inicial: escolha do continente. Ocupa a janela toda (o #app é
