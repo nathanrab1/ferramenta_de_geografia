@@ -8,7 +8,7 @@
     <!-- CSS -->
     <!-- ?v= forca o navegador a baixar o CSS de novo quando ele muda -->
     <link rel="stylesheet" href="src/styles/colors.css?v=13">
-    <link rel="stylesheet" href="src/styles/main.css?v=24">
+    <link rel="stylesheet" href="src/styles/main.css?v=25">
 
     <!-- Vue 3 -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
@@ -27,7 +27,7 @@
             <!-- v-show (e não v-if): na comparação os painéis só ficam
                  escondidos, para o BlocklyPanel não perder os blocos -->
             <div class="area-trabalho" v-show="!comparando">
-                <dados-panel :paises="paisesOrdenados" :colunas-visiveis="colunasExibidas" @update:colunas-visiveis="colunasTabela = $event" v-model:ordenacao="ordenacao" :pais-atual="paisEmExecucao" :pais-selecionado="paisSelecionado" :termos="termos" :rotulos-colunas="rotulosColunas" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="adicionarColuna" @remover-coluna="removerColuna" @selecionar-pais="selecionarPais" :style="{ width: larguras[0] * 100 + 'vw' }">
+                <dados-panel :paises="paisesOrdenados" :colunas-visiveis="colunasExibidas" @update:colunas-visiveis="colunasTabela = $event" v-model:ordenacao="ordenacao" :pais-atual="paisEmExecucao" :pais-selecionado="paisSelecionado" :termos="termos" :rotulos-colunas="rotulosColunas" :colunas-calculadas="colunasCalculadas" @adicionar-coluna="adicionarColuna" @remover-coluna="removerColuna" @selecionar-pais="selecionarPais" @destacar-pais="$refs.mapa.destacarPais($event)" :style="{ width: larguras[0] * 100 + 'vw' }">
                     <!-- Sala de aula: respostas do formulário -->
                     <template v-if="sala" #acoes>
                         <span class="sala-acoes">
@@ -419,6 +419,9 @@
             // paisSelecionado: país clicado na tabela (o mapa dá zoom nele);
             // a linha fica marcada. Clicar emite selecionar-pais; o App
             // decide (alterna seleção e comanda o mapa)
+            // destacar-pais: nome do país da linha sob o mouse (null ao
+            // sair), para o mapa destacá-lo. Só mouse: no toque o destaque
+            // ficaria preso na última linha tocada.
             // termos: como chamar cada linha ("País" ou "Aluno"; veja
             // termosDo em src/continentes.js).
             // rotulosColunas: coluna -> nome mostrado nos menus dos
@@ -427,7 +430,7 @@
             // colunasCalculadas: colunas criadas na tabela completa; criar
             // e remover sobem ao App (adicionar-coluna, remover-coluna)
             props: ['paises', 'colunasVisiveis', 'ordenacao', 'paisAtual', 'paisSelecionado', 'termos', 'rotulosColunas', 'colunasCalculadas'],
-            emits: ['update:colunasVisiveis', 'update:ordenacao', 'selecionar-pais', 'adicionar-coluna', 'remover-coluna'],
+            emits: ['update:colunasVisiveis', 'update:ordenacao', 'selecionar-pais', 'destacar-pais', 'adicionar-coluna', 'remover-coluna'],
             components: { TabelaCompleta },
             data() {
                 // Janela com a tabela inteira (botão "Tabela completa")
@@ -480,7 +483,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="pais in paises" :key="pais['País']" :class="{ executando: pais['País'] === paisAtual, selecionada: pais['País'] === paisSelecionado }" @click="$emit('selecionar-pais', pais['País'])" :title="'Clique para ver ' + termos.este + ' no mapa'">
+                                <tr v-for="pais in paises" :key="pais['País']" :class="{ executando: pais['País'] === paisAtual, selecionada: pais['País'] === paisSelecionado }" @click="$emit('selecionar-pais', pais['País'])" @pointerenter="$event.pointerType === 'mouse' && $emit('destacar-pais', pais['País'])" @pointerleave="$emit('destacar-pais', null)" :title="'Clique para ver ' + termos.este + ' no mapa'">
                                     <td><strong>{{ pais['País'] }}</strong></td>
                                     <td v-for="c in colunasVisiveis" :key="c" :class="{ numerico: numericas.has(c) }">{{ formatarValor(pais[c], c, calculadas.has(c)) }}</td>
                                 </tr>
@@ -801,7 +804,7 @@
                                 :style="{ transform: 'translate(' + translateX + 'px, ' + translateY + 'px) scale(' + scale + ')', transformOrigin: 'center center', transition: isPanning ? 'none' : animando ? 'transform 0.5s ease-in-out' : 'transform 0.1s ease-out' }"
                             ></div>
                         </div>
-                        <div class="mapa-tooltip" v-if="tooltip" :class="{ 'a-esquerda': tooltip.aEsquerda }" :style="{ left: tooltip.x + 'px', top: tooltip.y + 'px' }">
+                        <div class="mapa-tooltip" ref="tooltip" v-if="tooltip" :class="{ 'a-esquerda': tooltip.aEsquerda }" :style="{ left: tooltip.x + 'px', top: tooltip.y + 'px' }">
                             <div class="mapa-tooltip-nome">{{ tooltip.nome }}</div>
                             <div class="mapa-tooltip-atributo" v-for="a in tooltip.atributos" :key="a.rotulo">
                                 <span class="mapa-tooltip-rotulo">{{ a.rotulo }}:</span> {{ a.valor }}
@@ -839,6 +842,23 @@
                 // O contorno da seleção tem espessura fixa na tela
                 scale() {
                     this.ajustarContorno();
+                },
+                // Balão mais largo que o espaço ao lado do país: empurra
+                // para dentro da área do mapa, que corta o que transborda
+                tooltip: {
+                    flush: 'post',
+                    handler() {
+                        const balao = this.$refs.tooltip;
+                        if (!balao) return;
+                        balao.style.marginLeft = balao.style.marginTop = '0px';
+                        const area = this.$refs.area.getBoundingClientRect();
+                        const b = balao.getBoundingClientRect();
+                        const folga = 8;
+                        const dx = Math.max(area.left + folga - b.left, Math.min(0, area.right - folga - b.right));
+                        const dy = Math.max(area.top + folga - b.top, Math.min(0, area.bottom - folga - b.bottom));
+                        balao.style.marginLeft = `${dx}px`;
+                        balao.style.marginTop = `${dy}px`;
+                    }
                 },
                 // A coluna da tabela aparece no tooltip fixo
                 coluna() {
@@ -1164,7 +1184,17 @@
                     const svg = this.$el.querySelector('svg');
                     return codigoISO && svg ? svg.querySelector(`#${codigoISO}`) : null;
                 },
-                // Contorno coral no país selecionado: uma cópia do elemento
+                // Mouse sobre uma linha da tabela: destaca o país no mapa
+                // (contorno e clareado) sem mexer no zoom, na seleção nem
+                // no tooltip. null: tira o destaque
+                destacarPais(nome) {
+                    this.marcarContorno(nome, 'contorno-destaque');
+                },
+                marcarSelecionado(nome) {
+                    this.marcarContorno(nome, 'contorno-selecao');
+                },
+                // Contorno num país (classe: contorno-selecao, coral, ou
+                // contorno-destaque; um país por classe): uma cópia do elemento
                 // dele (só traço, sem preenchimento) num grupo no fim do
                 // SVG, por cima de tudo. Os paths do arquivo têm stroke
                 // inline, então mudar o traço do próprio país não daria
@@ -1173,10 +1203,10 @@
                 // do SVG (transforms dos grupos acima e o dele próprio, como
                 // em medirPaises), para a cópia cair exatamente sobre o
                 // original.
-                marcarSelecionado(nome) {
+                marcarContorno(nome, classe) {
                     const svg = this.$el.querySelector('svg');
                     if (!svg) return;
-                    svg.querySelector('.contorno-selecao')?.remove();
+                    svg.querySelector(`.${classe}`)?.remove();
                     const elemento = this.elementoDoPais(nome);
                     if (!elemento) return;
                     const ctmRaiz = svg.getScreenCTM();
@@ -1184,7 +1214,7 @@
                     if (!ctmRaiz || !ctm) return;
                     const m = ctmRaiz.inverse().multiply(ctm);
                     const grupo = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-                    grupo.classList.add('contorno-selecao');
+                    grupo.classList.add('contorno-pais', classe);
                     grupo.setAttribute('transform', `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
                     const copia = elemento.cloneNode(true);
                     copia.removeAttribute('id');
@@ -1194,18 +1224,20 @@
                     svg.appendChild(grupo);
                     this.ajustarContorno();
                 },
-                // Espessura do contorno em unidades do país para dar ~3px na
+                // Espessura dos contornos em unidades do país para dar ~3px na
                 // tela em qualquer zoom: px por unidade do SVG (encaixe
                 // "meet" do viewBox) x zoom x escala da matriz do grupo
                 ajustarContorno() {
                     const svg = this.$el.querySelector('svg');
-                    const grupo = svg && svg.querySelector('.contorno-selecao');
-                    if (!grupo) return;
+                    const grupos = svg ? svg.querySelectorAll('.contorno-pais') : [];
+                    if (!grupos.length) return;
                     const vb = svg.viewBox.baseVal;
                     const pxPorUnidade = Math.min(svg.clientWidth / vb.width, svg.clientHeight / vb.height);
-                    const m = grupo.transform.baseVal.consolidate().matrix;
-                    const largura = 3 / (pxPorUnidade * this.scale * Math.hypot(m.a, m.b));
-                    grupo.style.setProperty('--contorno', largura);
+                    for (const grupo of grupos) {
+                        const m = grupo.transform.baseVal.consolidate().matrix;
+                        const largura = 3 / (pxPorUnidade * this.scale * Math.hypot(m.a, m.b));
+                        grupo.style.setProperty('--contorno', largura);
+                    }
                 },
                 // Pan e pinça com Pointer Events, que cobrem mouse, dedo e
                 // caneta. O .mapa-container tem touch-action: none no CSS;
@@ -1446,7 +1478,7 @@
                 },
                 // Cópia de um elemento do SVG para um grupo na raiz: um <g>
                 // com a matriz do elemento até a raiz (como em
-                // marcarSelecionado) e o clone dentro, sem ids, com
+                // marcarContorno) e o clone dentro, sem ids, com
                 // preenchimento cor (o traço preto, que recorta as
                 // fronteiras do padrão, vem do CSS de .mascara-padrao).
                 // null se não dá para medir.

@@ -812,7 +812,7 @@ body {
    atras dele) aparecia como um retangulo azul. Só com mouse: no touch o
    :hover "gruda" no último país tocado. */
 /* País selecionado na tabela: cópia do país só com o traço coral, por
-   cima do mapa (veja MapaPanel.marcarSelecionado). !important porque os
+   cima do mapa (veja MapaPanel.marcarContorno). !important porque os
    paths copiados trazem fill/stroke inline do arquivo. --contorno é a
    espessura calculada pelo MapaPanel para ficar ~3px em qualquer zoom */
 .mapa-svg .contorno-selecao,
@@ -824,6 +824,20 @@ body {
     stroke-dasharray: none !important;
     /* opacity não é forçada: os círculos invisíveis (opacity:0) em volta
        das ilhas pequenas continuam invisíveis na cópia */
+    pointer-events: none;
+    transition: none;
+}
+
+/* País da linha da tabela sob o mouse: clareado (a cor pintada continua
+   aparecendo por baixo) e com contorno escuro, para não se confundir com
+   o coral da seleção. Mesma técnica de .contorno-selecao */
+.mapa-svg .contorno-destaque,
+.mapa-svg .contorno-destaque * {
+    fill: rgba(255, 255, 255, 0.45) !important;
+    stroke: var(--color-neutral-black) !important;
+    stroke-width: var(--contorno, 1) !important;
+    stroke-linejoin: round !important;
+    stroke-dasharray: none !important;
     pointer-events: none;
     transition: none;
 }

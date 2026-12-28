@@ -160,6 +160,8 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
 - Legenda automática (uma linha por cor e por padrão, com as condições que
   levam a eles; os padrões são definidos em `src/utils/padroes.js`) e
   tooltip do mapa com os valores das colunas usadas
+- Passar o mouse numa linha da tabela destaca o país no mapa; clicar
+  seleciona o país e dá zoom nele
 - Botão Parar / Resetar
 
 - Baixar/abrir projeto: botões no painel Blockly salvam em um `.json` os
