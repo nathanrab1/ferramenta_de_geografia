@@ -153,6 +153,8 @@ para conferência. As configurações da Europa e da Ásia servem de exemplo.
     e [ ]" (limites inclusos, em qualquer ordem), só com as colunas numéricas.
     Números aceitam vírgula. Valores ausentes nunca satisfazem uma condição
     (nem o ≠).
+- Blocos soltos, fora do "para cada país", ficam desabilitados (apagados) e não
+  executam; ao encaixar, voltam ao normal
 - Bloco de iteração "para cada país" com animação de varredura e slider de velocidade
 - Tabela ordenável pelos cabeçalhos (clique fora do menu: nome do país ou
   uma das duas colunas, crescente/decrescente; Região usa a ordem Norte,

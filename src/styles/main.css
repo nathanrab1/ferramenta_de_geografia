@@ -481,6 +481,18 @@ body {
     border-radius: 4px;
 }
 
+/* Blocos soltos, fora do "para cada país" (BlocklyPanel.marcarSoltos):
+   não executam e ficam apagados. O Blockly troca a cor por listras cinza,
+   onde o texto branco sumiria */
+.blockly-workspace g.blocklyDraggable > path.blocklyPath[fill^="url"] {
+    fill-opacity: 0.6;
+}
+
+.blockly-workspace g.blocklyDraggable:has(> path.blocklyPath[fill^="url"]) > text.blocklyText,
+.blockly-workspace g.blocklyDraggable:has(> path.blocklyPath[fill^="url"]) > g > text.blocklyText {
+    fill: #000;
+}
+
 /* Seletor de cor do bloco "Pintar" (FieldColour): células maiores que
    o padrão do Blockly (20px), para facilitar o clique */
 .blocklyColourTable > tr > td {

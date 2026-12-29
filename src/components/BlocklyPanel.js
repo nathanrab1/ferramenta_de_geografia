@@ -562,6 +562,9 @@ export default {
                     scaleSpeed: 1.2
                 },
                 trashcan: true,
+                // Sem "Desabilitar bloco" no menu do botão direito: quem
+                // desabilita é marcarSoltos
+                disable: false,
                 scrollbars: true,
                 move: {
                     scrollbars: {
@@ -582,10 +585,34 @@ export default {
 
             this.carregarBlocosIniciais();
 
+            // Encaixar ou soltar um bloco habilita ou desabilita (ao soltar
+            // o mouse, não durante o arrasto)
+            this.workspace.addChangeListener((evento) => {
+                if (evento.isUiEvent || this.workspace.isDragging()) return;
+                this.marcarSoltos(this.workspace);
+            });
+
             // Forçar resize do workspace
             Blockly.svgResize(this.workspace);
 
             console.log('✅ Workspace pronto com bloco inicial!');
+        },
+        // Blocos fora do "para cada país" não executam: ficam desabilitados
+        // (apagados, com listras) até serem encaixados nele
+        marcarSoltos(workspace) {
+            const grava = Blockly.Events.getRecordUndo();
+            // Não é uma ação do aluno: fica fora do desfazer
+            Blockly.Events.setRecordUndo(false);
+            try {
+                for (const raiz of workspace.getTopBlocks(false)) {
+                    const executa = raiz.type === 'iniciar_programa';
+                    for (const bloco of raiz.getDescendants(false)) {
+                        if (bloco.isEnabled() !== executa) bloco.setEnabled(executa);
+                    }
+                }
+            } finally {
+                Blockly.Events.setRecordUndo(grava);
+            }
         },
         // Workspace novo: só o bloco "para cada país"
         carregarBlocosIniciais() {
@@ -668,6 +695,8 @@ export default {
                 } else {
                     this.carregarBlocosIniciais();
                 }
+                // Sem eventos, o listener de criarWorkspace não roda
+                this.marcarSoltos(this.workspace);
             } finally {
                 Blockly.Events.enable();
             }
@@ -770,8 +799,17 @@ export default {
             return estado ? this.comWorkspaceOculto(estado, w => this.programaDoWorkspace(w)) : null;
         },
         programaDoWorkspace(workspace) {
-            const codigo = Blockly.JavaScript.workspaceToCode(workspace);
-            if (!codigo.trim()) return null;
+            // Só o "para cada país": blocos soltos no workspace são rascunho
+            // e não executam (workspaceToCode geraria o código deles fora
+            // do laço, onde paisAtual não existe)
+            const laco = workspace.getTopBlocks(false).find(b => b.type === 'iniciar_programa');
+            if (!laco) return null;
+            this.marcarSoltos(workspace);
+            Blockly.JavaScript.init(workspace);
+            // trim: finish põe linhas em branco antes, e o "return" que o
+            // MapaPanel.rodar põe na frente do código não pode ficar sozinho
+            const codigo = Blockly.JavaScript.finish(Blockly.JavaScript.blockToCode(laco)).trim();
+            if (!codigo) return null;
             console.log('📝 Código:', codigo);
             const legenda = this.montarLegenda(workspace);
             return { codigo, legenda: legenda.itens, colunas: legenda.colunas };
